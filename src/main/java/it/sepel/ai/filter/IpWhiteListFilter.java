@@ -14,7 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class IpWhiteListFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(IpWhiteListFilter.class);
-    private static final List<String> ALLOWED_IPS = List.of("127.0.0.1", "85.235.137.222", "217.59.150.93");
+    private static final List<String> ALLOWED_IPS = List.of("127.0.0.1", "85.235.137.222", "217.59.150.93", "95.110.180.212");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
