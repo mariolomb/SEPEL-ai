@@ -6,6 +6,7 @@ import it.sepel.ai.domain.Contenuto;
 import it.sepel.ai.domain.TutorChatMessage;
 import it.sepel.ai.domain.ELSearch;
 import it.sepel.ai.domain.ItemCronologia;
+import it.sepel.ai.domain.QueryAnalysis;
 import it.sepel.ai.domain.Rating;
 import it.sepel.ai.domain.TutorChatSession;
 import it.sepel.ai.elasticsearch.ELManager;
@@ -15,7 +16,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -104,84 +107,92 @@ public class Manager {
         st.setSearchTermEmbedding(generateEmbedding(st.getSearchTerm()));
         return elManager.searchContenuti(st);
     }
-    
+
     public void processTutorQuery(ELSearch s, TutorChatSession cs) throws Exception {
-        TutorChatMessage newUserMessage = new TutorChatMessage(USER_ROLE, s.getSearchTerm());
-        TutorChatMessage lastUserMessage = cs.getLastUserMessage();
-        TutorChatMessage lastSystemMessage = cs.getLastSystemMessage();
-
-        //verifico se è un chiarimento della domanda precedente o una nuova domanda
-        Boolean isChiarimento = openAIManager.isClarificationOrNewQuestion(lastUserMessage, lastSystemMessage, newUserMessage);
-        
-        AIResponse r;
-        if (!isChiarimento) {
-            s.setSearchTerm(s.getSearchTerm().replaceAll("\n", " ").replaceAll("\r", " "));
-            List<Contenuto> cc = searchContenuti(s);
-            r = openAIManager.processQuery(s.getSearchTerm(), cc);
-            r.setChiarimento("NO");
-            TutorChatMessage response = new TutorChatMessage(SYSTEM_ROLE, r);
-
-            //con i primi 5 contenuti creo la lista degli allegati
-            List<Contenuto> scc = cc.subList(0, Math.min(5, cc.size()));
-            response.setAttachments(scc);
-            cs.addMessage(response);
-        } else {
-            r = openAIManager.processQuery(cs, s.getSearchTerm());
-            r.setChiarimento("SI");
-            TutorChatMessage response = new TutorChatMessage(SYSTEM_ROLE, r);
-            cs.addMessage(response);
+        String originalQuery = s.getSearchTerm();
+        TutorChatMessage newUserMessage = new TutorChatMessage(USER_ROLE, originalQuery);
+        QueryAnalysis analysis = openAIManager.analyzeQuery(cs, originalQuery);
+        QueryAnalysis.Type type = analysis.getType();
+        List<Contenuto> cc = new ArrayList<>();
+        List<Contenuto> newDocuments = new ArrayList<>();
+        List<TutorChatMessage> history = new ArrayList<>();
+        boolean newTopic = type == QueryAnalysis.Type.NEW_QUESTION;
+        log.info("========== PROCESS TUTOR QUERY ==========");
+        log.info("Domanda originale [{}]", originalQuery);
+        log.info("Tipo domanda [{}]", type);
+        log.info("Query ricerca [{}]", analysis.getSearchQuery());
+        if (type == QueryAnalysis.Type.NEW_QUESTION) {
+            log.info("NUOVA DOMANDA: ricerca indipendente");
+            s.setSearchTerm(analysis.getSearchQuery());
+            newDocuments = searchContenuti(s);
+            cc = newDocuments;
+        } else if (type == QueryAnalysis.Type.FOLLOW_UP) {
+            log.info("APPROFONDIMENTO: ricerca contestualizzata");
+            history = cs.getContextMessages();
+            List<Contenuto> previousDocuments = getContextDocuments(cs);
+            s.setSearchTerm(analysis.getSearchQuery());
+            newDocuments = searchContenuti(s);
+            cc = mergeContextDocuments(newDocuments, previousDocuments);
+            log.info("Documenti precedenti [{}]", previousDocuments.size());
+            log.info("Nuovi documenti [{}]", newDocuments.size());
+        } else if (type == QueryAnalysis.Type.CLARIFICATION) {
+            log.info("CHIARIMENTO: utilizzo contesto precedente senza nuova ricerca");
+            history = cs.getContextMessages();
+            cc = getContextDocuments(cs);
         }
-
-        //aggiungo il nuovo messaggio alla sessione
+        log.info("Messaggi di contesto [{}]", history.size());
+        log.info("Documenti complessivi [{}]", cc.size());
+        AIResponse r = openAIManager.processQuery(originalQuery, history, cc);
+        r.setChiarimento(newTopic ? "NO" : "SI");
+        TutorChatMessage response = new TutorChatMessage(SYSTEM_ROLE, r);
+        if (!newDocuments.isEmpty()) {
+            response.setContextDocuments(newDocuments);
+            response.setAttachments(new ArrayList<>(newDocuments.subList(0, Math.min(5, newDocuments.size()))));
+        }
+        if (newTopic) {
+            cs.setContextStartIndex(cs.getMessages().size());
+            cs.setCurrentTopic(originalQuery);
+        }
         cs.addMessage(newUserMessage);
-
+        cs.addMessage(response);
         Subject currentUser = SecurityUtils.getSubject();
         LoginResult lr = (LoginResult) currentUser.getPrincipal();
         r.setCodice(lr.getCodice());
         r.setIdAbbonato(lr.getIdAbbonato());
-        r.setPrompt(s.getSearchTerm());
+        r.setPrompt(originalQuery);
         r.setSessionId(cs.getId());
         mapper.logRequest(r);
-
+        log.info("=========================================");
     }
 
-    
-    /*
-    public void processTutorQuery(ELSearch s, TutorChatSession cs) throws Exception {
-        TutorChatMessage newUserMessage = new TutorChatMessage(USER_ROLE);
-
-        //verifico se è un chiarimento della domanda precedente o una nuova domanda
-        Boolean isChiarimento = openAIManager.isClarificationOrNewQuestion(lastUserMessage, lastSystemMessage, newUserMessage);
-        
-        AIResponse r;
-        TutorChatMessage response;
-        if (!isChiarimento) {
-            s.setSearchTerm(s.getSearchTerm().replaceAll("\n", " ").replaceAll("\r", " "));
-            List<Contenuto> cc = searchContenuti(s);
-
-            r = openAIManager.processQuery(s.getSearchTerm(), cc);
-            response = new TutorChatMessage(SYSTEM_ROLE, r);
-
-            //con i primi 5 contenuti creo la lista degli allegati
-            List<Contenuto> scc = cc.subList(0, Math.min(5, cc.size()));
-            response.setAttachments(scc);
-        } else {
-            r = openAIManager.processQuery(cs, s.getSearchTerm());
-            response = new TutorChatMessage(SYSTEM_ROLE, r);
+    private List<Contenuto> getContextDocuments(TutorChatSession cs) {
+        Map<String, Contenuto> documents = new LinkedHashMap<>();
+        List<TutorChatMessage> messages = cs.getContextMessages();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            TutorChatMessage m = messages.get(i);
+            if (m.getContextDocuments() == null) {
+                continue;
+            }
+            for (Contenuto c : m.getContextDocuments()) {
+                String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
+                documents.putIfAbsent(key, c);
+            }
         }
-        cs.addMessage(response);
-
-        //aggiungo il nuovo messaggio alla sessione
-        //cs.addMessage(newUserMessage);
-
-        Subject currentUser = SecurityUtils.getSubject();
-        LoginResult lr = (LoginResult) currentUser.getPrincipal();
-        r.setCodice(lr.getCodice());
-        r.setIdAbbonato(lr.getIdAbbonato());
-        r.setPrompt(s.getSearchTerm());
-        mapper.logRequest(r);
+        return new ArrayList<>(documents.values());
     }
-    */
+
+    private List<Contenuto> mergeContextDocuments(List<Contenuto> newDocuments, List<Contenuto> previousDocuments) {
+        Map<String, Contenuto> documents = new LinkedHashMap<>();
+        for (Contenuto c : newDocuments) {
+            String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
+            documents.putIfAbsent(key, c);
+        }
+        for (Contenuto c : previousDocuments) {
+            String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
+            documents.putIfAbsent(key, c);
+        }
+        return new ArrayList<>(documents.values());
+    }
 
     public List<Double> generateEmbedding(String testo) throws Exception {
         return openAIManager.generateEmbedding(testo);
@@ -190,7 +201,7 @@ public class Manager {
     public List<ItemCronologia> loadCronologia(String codiceAbbonato) {
         return mapper.loadCronologia(codiceAbbonato);
     }
-    
+
     public void deleteCronologia(String codiceAbbonato) {
         mapper.deleteCronologia(codiceAbbonato);
     }
@@ -198,7 +209,7 @@ public class Manager {
     public List<String> loadMaterie() {
         return mapper.loadMaterie();
     }
-    
+
     public void updateRating(Rating r) {
         mapper.updateRating(r);
     }

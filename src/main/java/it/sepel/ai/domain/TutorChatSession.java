@@ -12,6 +12,8 @@ public class TutorChatSession implements Serializable {
 
     private String id;
     private Date startDate;
+    private int contextStartIndex = 0;
+    private String currentTopic;
     private List<TutorChatMessage> messages;
 
     public TutorChatSession(String username) {
@@ -20,6 +22,27 @@ public class TutorChatSession implements Serializable {
         this.messages = new ArrayList();
         TutorChatMessage m = new TutorChatMessage(Manager.SYSTEM_ROLE, "Ciao " + username + " come posso aiutarti oggi?");
         addMessage(m);
+    }
+
+    public int getContextStartIndex() {
+        return contextStartIndex;
+    }
+
+    public void setContextStartIndex(int contextStartIndex) {
+        this.contextStartIndex = contextStartIndex;
+    }
+
+    public String getCurrentTopic() {
+        return currentTopic;
+    }
+
+    public void setCurrentTopic(String currentTopic) {
+        this.currentTopic = currentTopic;
+    }
+
+    public List<TutorChatMessage> getContextMessages() {
+        int start = Math.max(0, Math.min(contextStartIndex, messages.size()));
+        return new ArrayList<>(messages.subList(start, messages.size()));
     }
 
     public String getId() {
@@ -59,7 +82,7 @@ public class TutorChatSession implements Serializable {
                 .max(Comparator.comparing(TutorChatMessage::getDate)) // Trova il messaggio più recente
                 .orElse(null); // Restituisci null se non ci sono messaggi con ruolo "user"
     }
-    
+
     public TutorChatMessage getLastSystemMessage() {
         return this.messages.stream()
                 .filter(msg -> Manager.SYSTEM_ROLE.equals(msg.getRole())) // Filtra solo i messaggi con ruolo "user"

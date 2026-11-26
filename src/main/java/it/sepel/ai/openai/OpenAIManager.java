@@ -1,5 +1,6 @@
 package it.sepel.ai.openai;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.theokanning.openai.OpenAiService;
 import com.theokanning.openai.Usage;
 import com.theokanning.openai.completion.chat.ChatCompletionRequest;
@@ -9,16 +10,19 @@ import com.theokanning.openai.embedding.Embedding;
 import com.theokanning.openai.embedding.EmbeddingRequest;
 import it.sepel.ai.domain.AIResponse;
 import it.sepel.ai.domain.Contenuto;
+import it.sepel.ai.domain.QueryAnalysis;
 import it.sepel.ai.domain.TutorChatMessage;
 import it.sepel.ai.domain.TutorChatSession;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,16 +64,78 @@ public class OpenAIManager {
     private String getContenutiRilevanti(List<Contenuto> cc) throws Exception {
         StringBuilder contenutiRilevanti = new StringBuilder();
         Integer numToken = 0;
+        int posizione = 0;
+        log.info("========== DOCUMENTI PER OPENAI ==========");
+        log.info("Documenti disponibili: {}", cc.size());
         for (Contenuto c : cc) {
             String testo = c.getTesto();
+            log.info("ID: {} | Caratteri testo: {}", c.getIdContenuto(), testo == null ? -1 : testo.length());
             Integer numTokenTesto = getRquestNumToken(testo);
-            if (numToken + numTokenTesto > 200000) {
+            if (numToken + numTokenTesto > 60000) {
+                log.info("Limite token raggiunto. Documento escluso: {}", c.getTitolo());
                 break;
             }
             contenutiRilevanti.append(testo);
             numToken = numToken + numTokenTesto;
+            log.info("{} | ID: {} | Tipo: {} | Score: {} | Token: {} | Token cumulativi: {} | Titolo: {}",
+                    ++posizione, c.getIdContenuto(), c.getTipoContenuto(),
+                    c.getScore(), numTokenTesto, numToken, c.getTitolo());
         }
+        log.info("Documenti inclusi: {} su {}", posizione, cc.size());
+        log.info("Caratteri complessivi: {}", contenutiRilevanti.length());
+        log.info("Token documenti: {}", numToken);
+        log.info("=========================================");
         return contenutiRilevanti.toString();
+    }
+
+    public AIResponse processQuery(String userQuery, List<TutorChatMessage> history, List<Contenuto> cc) throws Exception {
+        String OPEN_AI_MODEL = OPEN_AI_MODEL_4O;
+        String contenutiRilevanti = getContenutiRilevanti(cc);
+        Integer numToken = getRquestNumToken(contenutiRilevanti);
+        log.info("========== GENERAZIONE RISPOSTA ==========");
+        log.info("Domanda utente [{}]", userQuery);
+        log.info("Messaggi precedenti [{}]", history.size());
+        log.info("Documenti disponibili [{}]", cc.size());
+        log.info("Token documentali [{}]", numToken);
+        log.info("Sto usando il modello [{}]", OPEN_AI_MODEL);
+        List<ChatMessage> cmm = new ArrayList<>();
+        cmm.add(new ChatMessage("system", """
+            Sei un assistente specializzato nei servizi demografici comunali italiani.
+            Rispondi alle domande degli abbonati al portale Lo Stato Civile Italiano.
+            Utilizza prioritariamente i documenti forniti.
+            Considera il contesto della conversazione precedente.
+            Interpreta i riferimenti impliciti alle domande e alle risposte precedenti.
+            Fornisci risposte chiare, precise e operative.
+            Fai riferimento ai documenti senza utilizzare la frase "Secondo i documenti forniti".
+            """));
+        for (TutorChatMessage m : history) {
+            String role = "user".equals(m.getRole()) ? "user" : "assistant";
+            cmm.add(new ChatMessage(role, m.getText()));
+        }
+        if (!contenutiRilevanti.isBlank()) {
+            cmm.add(new ChatMessage("user", "Documenti di riferimento per la risposta:\n" + contenutiRilevanti));
+        }
+        cmm.add(new ChatMessage("user", userQuery));
+        ChatCompletionRequest request = ChatCompletionRequest.builder()
+                .model(OPEN_AI_MODEL)
+                .messages(cmm)
+                .maxTokens(2000)
+                .temperature(0.2)
+                .build();
+        ChatCompletionResult result = getOpenAiService().createChatCompletion(request);
+        String assistantResponse = result.getChoices().get(0).getMessage().getContent();
+        Usage u = result.getUsage();
+        AIResponse ret = new AIResponse();
+        ret.setResponse(assistantResponse);
+        ret.setPromptTokens(u.getPromptTokens());
+        ret.setCompletionTokens(u.getCompletionTokens());
+        ret.setTotalTokens(u.getTotalTokens());
+        ret.setId(result.getId());
+        log.info("Token prompt effettivi [{}]", u.getPromptTokens());
+        log.info("Token risposta [{}]", u.getCompletionTokens());
+        log.info("Token complessivi API [{}]", u.getTotalTokens());
+        log.info("==========================================");
+        return ret;
     }
 
     public AIResponse processQuery(TutorChatSession s, String lastUserQuery) throws Exception {
@@ -96,10 +162,12 @@ public class OpenAIManager {
         //calcola numero dei token
         Integer numToken = getRquestNumToken(contenutiRilevanti);
         log.info("Num token totali richiesta [" + numToken + "]");
+
+        /*
         if (numToken > 28000) {
             OPEN_AI_MODEL = OPEN_AI_MODEL_4O_MINI;
         }
-
+         */
         log.info("Sto usando il modello [" + OPEN_AI_MODEL + "]");
         cmm.add(new ChatMessage("user", "La domanda precedente è : " + lastMessage.getText()));
         cmm.add(new ChatMessage("user", "Ecco i documenti rilevanti: " + contenutiRilevanti));
@@ -129,9 +197,12 @@ public class OpenAIManager {
         String contenutiRilevanti = getContenutiRilevanti(cc);
         Integer numToken = getRquestNumToken(contenutiRilevanti);
         log.info("Num token totali richiesta [" + numToken + "]");
+
+        /*
         if (numToken > 28000) {
             OPEN_AI_MODEL = OPEN_AI_MODEL_4O_MINI;
         }
+         */
         log.info("Sto usando il modello [" + OPEN_AI_MODEL + "]");
         ChatMessage m = new ChatMessage();
         ChatCompletionRequest request = ChatCompletionRequest.builder()
@@ -180,6 +251,98 @@ public class OpenAIManager {
         }
     }
 
+    public QueryAnalysis analyzeQuery(TutorChatSession session, String userQuery) {
+        QueryAnalysis fallback = new QueryAnalysis();
+        fallback.setType(QueryAnalysis.Type.NEW_QUESTION);
+        fallback.setSearchQuery(userQuery);
+        try {
+            StringBuilder history = new StringBuilder();
+            List<TutorChatMessage> messages = session.getContextMessages();
+            int start = Math.max(0, messages.size() - 10);
+            for (int i = start; i < messages.size(); i++) {
+                TutorChatMessage m = messages.get(i);
+                String role = "user".equals(m.getRole()) ? "UTENTE" : "ASSISTENTE";
+                history.append(role).append(": ").append(m.getText()).append("\n");
+            }
+            String systemPrompt = """
+                Sei il componente di analisi delle domande di un assistente specializzato
+                nei servizi demografici comunali italiani: anagrafe, stato civile,
+                cittadinanza, elettorale, polizia mortuaria, documenti di identità
+                e documentazione amministrativa.
+                Devi analizzare l'ultima domanda dell'utente considerando la conversazione precedente.
+                Non devi rispondere alla domanda.
+                Devi classificare la richiesta in una delle seguenti categorie:
+                NEW_QUESTION:
+                La domanda introduce una questione indipendente dalla conversazione precedente.
+                FOLLOW_UP:
+                La domanda riguarda l'argomento precedente, ma introduce nuovi elementi,
+                nuove condizioni, eccezioni, richieste di approfondimento normativo
+                o ulteriori questioni che possono richiedere una ricerca documentale.
+                CLARIFICATION:
+                La domanda richiede esclusivamente una spiegazione, una sintesi,
+                una riformulazione o una elaborazione delle informazioni già fornite,
+                senza introdurre nuove questioni giuridiche o amministrative.
+                Se non esistono precedenti domande dell'utente, usa NEW_QUESTION.
+                In caso di dubbio tra FOLLOW_UP e CLARIFICATION, scegli FOLLOW_UP.
+                Per NEW_QUESTION e FOLLOW_UP produci una searchQuery autonoma,
+                completa e comprensibile senza conoscere la conversazione.
+                Mantieni tutti gli elementi giuridicamente rilevanti della fattispecie.
+                Risolvi riferimenti impliciti, pronomi e riferimenti alle risposte precedenti.
+                Elimina soltanto gli elementi linguistici non utili alla ricerca.
+                Non introdurre fatti, norme o presupposti non forniti dall'utente.
+                Non suggerire una soluzione nella query.
+                Per CLARIFICATION imposta searchQuery a null.
+                Restituisci esclusivamente un oggetto JSON valido nel formato:
+                {
+                    "type": "NEW_QUESTION",
+                    "searchQuery": "testo della ricerca"
+                }
+                Non utilizzare Markdown.
+                """;
+            ChatCompletionRequest request = ChatCompletionRequest.builder()
+                    .model(OPEN_AI_MODEL_4O_MINI)
+                    .messages(List.of(
+                            new ChatMessage("system", systemPrompt),
+                            new ChatMessage("user", "Conversazione precedente:\n" + history),
+                            new ChatMessage("user", "Ultima domanda:\n" + userQuery)
+                    ))
+                    .maxTokens(500)
+                    .temperature(0.0)
+                    .build();
+            ChatCompletionResult result = getOpenAiService().createChatCompletion(request);
+            String output = result.getChoices().get(0).getMessage().getContent();
+            log.info("Analisi domanda OpenAI [{}]", output);
+            if (output == null || output.isBlank()) {
+                return fallback;
+            }
+            output = output.trim()
+                    .replaceFirst("^```(?:json)?\\s*", "")
+                    .replaceFirst("\\s*```$", "");
+            ObjectMapper mapper = new ObjectMapper();
+            QueryAnalysis analysis = mapper.readValue(output, QueryAnalysis.class);
+            if (analysis == null || analysis.getType() == null) {
+                return fallback;
+            }
+            if (session.getLastUserMessage() == null) {
+                analysis.setType(QueryAnalysis.Type.NEW_QUESTION);
+            }
+            if (analysis.getType() == QueryAnalysis.Type.CLARIFICATION) {
+                analysis.setSearchQuery(null);
+            } else if (analysis.getSearchQuery() == null || analysis.getSearchQuery().isBlank()) {
+                analysis.setSearchQuery(userQuery);
+            }
+            log.info("========== ANALISI DOMANDA ==========");
+            log.info("Domanda originale [{}]", userQuery);
+            log.info("Classificazione [{}]", analysis.getType());
+            log.info("Query Elasticsearch [{}]", analysis.getSearchQuery());
+            log.info("=====================================");
+            return analysis;
+        } catch (Exception e) {
+            log.warn("Errore analisi domanda. Utilizzo domanda originale.", e);
+            return fallback;
+        }
+    }
+
     public Boolean isClarificationOrNewQuestion(TutorChatMessage lastUserMessage, TutorChatMessage lastSystemMessage, TutorChatMessage newUserMessage) {
         Boolean ret = false;
         if (null != lastUserMessage && null != newUserMessage) {
@@ -219,94 +382,74 @@ public class OpenAIManager {
         return ret;
     }
 
-    /*
-    public Boolean isClarificationOrNewQuestion(TutorChatMessage lastUserMessage, TutorChatMessage lastSystemMessage, TutorChatMessage newUserMessage) {
-        Boolean ret = false;
-        if (null != lastUserMessage) {
-            ChatCompletionRequest request = ChatCompletionRequest.builder()
-                    .model(OPEN_AI_MODEL_4O)
-                    .messages(List.of(
-                            new ChatMessage("system", "Sei un assistente che deve capire se l'ultima domanda dell'utente è un chiarimento"
-                                    + "rispetto alla domanda precedente oppure una nuova domanda. Rispondi solo con chiarimento o nuova domanda"),
-                            new ChatMessage("user", "Questa è la domanda precedente: " + lastUserMessage.getText()),
-                            new ChatMessage("user", "Questa è la risposta a quella domanda : " + lastSystemMessage.getText()),
-                            new ChatMessage("user", "Questa è la nuova domanda: " + newUserMessage.getText())
-                    ))
-                    .maxTokens(1000)
-                    .temperature(0.2)
-                    .build();
-            ChatCompletionResult result = getOpenAiService().createChatCompletion(request);
-            String assistantResponse = result.getChoices().get(0).getMessage().getContent();
-            log.info("è un chiarimento = [" + assistantResponse + "]");
-            if (assistantResponse.contains("Chiarimento")) {
-                ret = true;
-            }
-        }
-        return ret;
-    }
-     */
-
     //metodo che torna il numero di token associati ad un testo usando un
     //programma python esterno
     public Integer getRquestNumToken(String inputText) throws Exception {
+
+        if (inputText == null || inputText.isEmpty()) {
+            return 0;
+        }
+
         Path tempFile = Files.createTempFile("token_input", ".txt");
 
         try {
-            Files.write(tempFile, inputText.getBytes(), StandardOpenOption.WRITE);
-            ProcessBuilder processBuilder = new ProcessBuilder("python3", "/opt/applicazioni/SEPEL-ai/count_tokens2.py", tempFile.toString());
+            Files.write(
+                    tempFile,
+                    inputText.getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.WRITE
+            );
+
+            ProcessBuilder processBuilder = new ProcessBuilder(
+                    "/opt/applicazioni/SEPEL-ai/.venv/bin/python",
+                    "/opt/applicazioni/SEPEL-ai/count_tokens2.py",
+                    tempFile.toString()
+            );
+
+            processBuilder.redirectErrorStream(true);
+
             Process process = processBuilder.start();
 
-            // Legge l'output dello script Python
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            String line;
-            Integer numToken = 0;
-            while ((line = reader.readLine()) != null) {
-                numToken = Integer.valueOf(line);
+            String output;
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(
+                            process.getInputStream(),
+                            StandardCharsets.UTF_8))) {
+
+                output = reader.lines()
+                        .collect(Collectors.joining("\n"))
+                        .trim();
             }
-            process.waitFor();
-            log.info("Num token per la richiesta [" + numToken + "]");
+
+            int exitCode = process.waitFor();
+
+            if (exitCode != 0) {
+                log.error("Errore conteggio token. Exit code [{}], output [{}]",
+                        exitCode, output);
+
+                throw new IllegalStateException(
+                        "Errore conteggio token: " + output);
+            }
+
+            if (!output.matches("\\d+")) {
+                throw new IllegalStateException(
+                        "Output non valido dal contatore token: " + output);
+            }
+
+            Integer numToken = Integer.valueOf(output);
+
+            if (numToken == 0) {
+                throw new IllegalStateException(
+                        "Conteggio token nullo per un testo non vuoto");
+            }
+
+            log.info("Caratteri testo [{}] - Token [{}]",
+                    inputText.length(), numToken);
+
             return numToken;
+
         } finally {
             Files.deleteIfExists(tempFile);
         }
     }
 }
-
-/*
-// Supponiamo che tu abbia una lista di documenti rilevanti
-List<String> relevantDocuments = List.of(
-    "Documento 1: Questo documento parla di X.",
-    "Documento 2: Questo documento riguarda Y."
-);
-
-// Aggiungi i documenti rilevanti al contesto
-String context = relevantDocuments.stream()
-        .collect(Collectors.joining("\n"));
-
-// Crea il messaggio iniziale per includere i documenti
-ChatSession chatSession = new ChatSession();
-chatSession.addMessage("system", "Sei un assistente intelligente.");
-chatSession.addMessage("system", "I documenti rilevanti per questa domanda sono:\n" + context);
-
-// Aggiungi la domanda dell'utente
-chatSession.addMessage("user", "Puoi dirmi di più su X?");
-
-// Crea la richiesta
-ChatCompletionRequest request = ChatCompletionRequest.builder()
-        .model("gpt-3.5-turbo")
-        .messages(chatSession.getMessages())
-        .maxTokens(500)
-        .temperature(0.7)
-        .build();
-
-// Effettua la chiamata
-var response = service.createChatCompletion(request);
-
-// Aggiungi la risposta del modello alla sessione
-String assistantResponse = response.getChoices().get(0).getMessage().getContent();
-chatSession.addMessage("assistant", assistantResponse);
-
-// Stampa la risposta
-System.out.println("Risposta: " + assistantResponse);
-
- */

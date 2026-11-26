@@ -4,27 +4,40 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public class TutorChatMessage implements Serializable {
+
     private String id;
     private String text;
     private String role;
     private Date date;
     private List<Contenuto> attachments;
+    private List<Contenuto> contextDocuments = new ArrayList<>();
+
+    @JsonIgnore
+    public List<Contenuto> getContextDocuments() {
+        return contextDocuments;
+    }
+
+    @JsonIgnore
+    public void setContextDocuments(List<Contenuto> contextDocuments) {
+        this.contextDocuments = contextDocuments == null ? new ArrayList<>() : new ArrayList<>(contextDocuments);
+    }
 
     public TutorChatMessage(String role, String text) {
-       this.date = new Date();
-       this.role = role;
-       this.text = text;
-       this.attachments = new ArrayList<>();
+        this.date = new Date();
+        this.role = role;
+        this.text = text;
+        this.attachments = new ArrayList<>();
     }
-    
+
     public TutorChatMessage(String role, AIResponse r) {
-       this.id = r.getId();
-       this.date = new Date();
-       this.role = role;
-       this.text = r.getResponse();
-       this.attachments = new ArrayList<>();
+        this.id = r.getId();
+        this.date = new Date();
+        this.role = role;
+        this.text = r.getResponse();
+        this.attachments = new ArrayList<>();
     }
 
     public String getId() {
@@ -50,7 +63,7 @@ public class TutorChatMessage implements Serializable {
     public void setDate(Date date) {
         this.date = date;
     }
-    
+
     public String getText() {
         return text;
     }
