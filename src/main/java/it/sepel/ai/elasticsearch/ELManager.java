@@ -13,7 +13,6 @@ import it.sepel.ai.domain.ELSearch;
 import it.sepel.ai.logic.Manager;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -65,25 +64,26 @@ public class ELManager {
 
     public void deleteContenuto(Integer idContenuto, String tipoContenuto) throws Exception {
         String queryJson = """
-             {
-               "query": {
-                 "bool": {
-                   "must": [
-                     { "term": { "idContenuto": "%d" } },
-                     { "term": { "tipoContenuto": "%s" } }
-                   ]
-                 }
-               }
-             }
-        """;
-        queryJson = queryJson.formatted(idContenuto, tipoContenuto);
+        {
+          "query": {
+            "bool": {
+              "filter": [
+                { "term": { "idContenuto": %d } },
+                { "term": { "tipoContenuto": "%s" } }
+              ]
+            }
+          }
+        }
+        """.formatted(idContenuto, tipoContenuto);
         DeleteByQueryRequest.Builder builder = new DeleteByQueryRequest.Builder();
         builder.index(INDEX_NAME);
-        builder.withJson(new ByteArrayInputStream(queryJson.getBytes()));
-        DeleteByQueryRequest deleteByQueryRequest = builder.build();
-
-        DeleteByQueryResponse response = elasticsearchClient.deleteByQuery(deleteByQueryRequest);
-        log.info("Eliminati documenti [" + response.deleted() + "]");
+        builder.refresh(true);
+        builder.withJson(new ByteArrayInputStream(queryJson.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        DeleteByQueryResponse response = elasticsearchClient.deleteByQuery(builder.build());
+        if (response.failures() != null && !response.failures().isEmpty()) {
+            throw new IllegalStateException("Errore cancellazione Elasticsearch: " + response.failures());
+        }
+        log.info("Eliminati [" + response.deleted() + "] documenti per idContenuto [" + idContenuto + "] tipoContenuto [" + tipoContenuto + "]");
     }
 
     public Contenuto loadContenutoFromELById(String id) throws Exception {
@@ -261,51 +261,3 @@ public class ELManager {
     }
 
 }
-
-
-/*
-        SearchRequest searchRequest = SearchRequest.of(s -> s
-            .index(INDEX_NAME)
-            .query(q -> q.match(matchQuery))
-            .sort(sort -> sort
-                .field(f -> f
-                    .field("data")    // Campo su cui fare l'ordinamento
-                    .order(SortOrder.Desc)  // Ordinamento decrescente (più recente prima)
-                )
-            ).size(5)
-            .requestCache(false)
-        );
- */
-//CODICE DA TESTARE COMUNQUE
-
-/*
-MatchQuery matchQuery = MatchQuery.of(m -> m
-                .field(SEARCH_FILED)
-                .query(st.getSearchTerm())
-        );
-
-// Embedding della query (esempio, questo dovrebbe essere un embedding calcolato in precedenza)
-List<Double> queryEmbedding = ... // L'array o la lista che contiene l'embedding della query
-
-// Query che utilizza gli embedding
-ScriptScoreQuery scriptScoreQuery = ScriptScoreQuery.of(ssq -> ssq
-        .query(Query.of(q -> q.match(matchQuery))) // Condizione di match su testo
-        .script(sc -> sc
-                .source("cosineSimilarity(params.query_embedding, doc['embedding']) + 1.0") // Funzione di similarità coseno
-                .params("query_embedding", queryEmbedding) // Passaggio dell'embedding della query
-        )
-);
-
-// Combinazione delle query con BoolQuery
-BoolQuery boolQuery = BoolQuery.of(b -> b
-            .should(Query.of(q -> q.match(matchQuery))) // Ricerca di testo
-            .should(Query.of(q -> q.script_score(scriptScoreQuery))) // Ricerca sugli embedding
-            .minimumShouldMatch("1") // Almeno una delle condizioni deve essere soddisfatta
-);
-
-SearchRequest searchRequest = SearchRequest.of(s -> s
-            .index("sepel_ai") // Nome dell'indice
-            .query(q -> q.bool(boolQuery)) // Combinazione della query booleana
-);
-
- */

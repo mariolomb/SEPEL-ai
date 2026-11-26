@@ -32,7 +32,7 @@ public class DeleteContenuti {
             List<Contenuto> cc = mapper.searchContenuti(cs);
             log.info("Found [" + cc.size() + "] contenuti to delete");
             for(Contenuto c: cc) {
-                elManager.deleteContenuto(c.getId());
+                elManager.deleteContenuto(c.getIdContenuto(), c.getTipoContenuto());
                 mapper.deleteContenuto(c.getId());
             }
         } catch (Exception e) {
