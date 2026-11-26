@@ -271,33 +271,68 @@ public class OpenAIManager {
                 e documentazione amministrativa.
                 Devi analizzare l'ultima domanda dell'utente considerando la conversazione precedente.
                 Non devi rispondere alla domanda.
+                Devi stabilire se sia necessario acquisire nuove informazioni documentali
+                oppure utilizzare esclusivamente le informazioni già disponibili nella conversazione.
                 Devi classificare la richiesta in una delle seguenti categorie:
                 NEW_QUESTION:
                 La domanda introduce una questione indipendente dalla conversazione precedente.
                 FOLLOW_UP:
-                La domanda riguarda l'argomento precedente, ma introduce nuovi elementi,
-                nuove condizioni, eccezioni, richieste di approfondimento normativo
-                o ulteriori questioni che possono richiedere una ricerca documentale.
+                La domanda riguarda l'argomento precedente e introduce nuovi fatti,
+                nuove condizioni, eccezioni, questioni giuridiche o richieste di informazioni
+                non ancora fornite, che possono richiedere una nuova ricerca documentale.
+                Rientrano in questa categoria anche le richieste di approfondimento normativo,
+                di verifica della correttezza giuridica e di produzione di nuovi atti
+                amministrativi che richiedono ulteriori informazioni.
                 CLARIFICATION:
-                La domanda richiede esclusivamente una spiegazione, una sintesi,
-                una riformulazione o una elaborazione delle informazioni già fornite,
-                senza introdurre nuove questioni giuridiche o amministrative.
+                La domanda richiede una spiegazione, una sintesi, una semplificazione,
+                una riscrittura, una modifica stilistica o una diversa organizzazione
+                delle informazioni già fornite, senza introdurre nuove questioni giuridiche.
+                Le richieste di riscrittura di un documento già prodotto devono essere
+                classificate come CLARIFICATION, anche quando riguardano documenti
+                amministrativi o contengono riferimenti normativi.
+                La richiesta di mantenere riferimenti normativi già presenti non costituisce
+                una nuova questione giuridica e non richiede una nuova ricerca documentale.
+                La richiesta di aggiungere riferimenti normativi non ancora forniti
+                deve invece essere classificata come FOLLOW_UP.
+                La presenza di termini giuridici o amministrativi nella domanda
+                non implica necessariamente la necessità di una nuova ricerca.
+                Valuta l'operazione effettivamente richiesta dall'utente.
                 Se non esistono precedenti domande dell'utente, usa NEW_QUESTION.
-                In caso di dubbio tra FOLLOW_UP e CLARIFICATION, scegli FOLLOW_UP.
+                In caso di dubbio relativo alla necessità di acquisire nuove informazioni
+                giuridiche, scegli FOLLOW_UP.
+                In caso di semplice trasformazione del testo precedente, scegli CLARIFICATION.
+                Esempi di classificazione:
+                "Riscrivi il modello in forma più sintetica" -> CLARIFICATION
+                "Riscrivi il modello mantenendo tutti i riferimenti normativi" -> CLARIFICATION
+                "Mantieni tutti i riferimenti normativi già presenti" -> CLARIFICATION
+                "Spiegamelo più semplicemente" -> CLARIFICATION
+                "Fammi una sintesi" -> CLARIFICATION
+                "Organizza la risposta in una tabella" -> CLARIFICATION
+                "Rendi il documento più formale" -> CLARIFICATION
+                "Riscrivi il provvedimento in forma schematica" -> CLARIFICATION
+                "Aggiungi i riferimenti normativi mancanti" -> FOLLOW_UP
+                "Verifica se i riferimenti normativi sono ancora vigenti" -> FOLLOW_UP
+                "Quali sono le eccezioni?" -> FOLLOW_UP
+                "E se il cittadino fosse straniero?" -> FOLLOW_UP
+                "Quali sono i termini del procedimento?" -> FOLLOW_UP
+                "Prepara un modello di provvedimento" -> FOLLOW_UP
                 Per NEW_QUESTION e FOLLOW_UP produci una searchQuery autonoma,
                 completa e comprensibile senza conoscere la conversazione.
                 Mantieni tutti gli elementi giuridicamente rilevanti della fattispecie.
                 Risolvi riferimenti impliciti, pronomi e riferimenti alle risposte precedenti.
                 Elimina soltanto gli elementi linguistici non utili alla ricerca.
-                Non introdurre fatti, norme o presupposti non forniti dall'utente.
+                Non introdurre fatti, norme o presupposti non presenti nella conversazione.
+                Non considerare automaticamente corrette le precedenti risposte dell'assistente.
                 Non suggerire una soluzione nella query.
-                Per CLARIFICATION imposta searchQuery a null.
+                Per CLARIFICATION imposta sempre searchQuery a null.
                 Restituisci esclusivamente un oggetto JSON valido nel formato:
                 {
                     "type": "NEW_QUESTION",
                     "searchQuery": "testo della ricerca"
                 }
+                I soli valori ammessi per type sono NEW_QUESTION, FOLLOW_UP e CLARIFICATION.
                 Non utilizzare Markdown.
+                Non aggiungere spiegazioni o testo esterno all'oggetto JSON.
                 """;
             ChatCompletionRequest request = ChatCompletionRequest.builder()
                     .model(OPEN_AI_MODEL_4O_MINI)
@@ -341,45 +376,6 @@ public class OpenAIManager {
             log.warn("Errore analisi domanda. Utilizzo domanda originale.", e);
             return fallback;
         }
-    }
-
-    public Boolean isClarificationOrNewQuestion(TutorChatMessage lastUserMessage, TutorChatMessage lastSystemMessage, TutorChatMessage newUserMessage) {
-        Boolean ret = false;
-        if (null != lastUserMessage && null != newUserMessage) {
-            String previousQuestion = lastUserMessage.getText() == null
-                    ? ""
-                    : lastUserMessage.getText();
-            String previousAnswer = lastSystemMessage != null
-                    && lastSystemMessage.getText() != null
-                    ? lastSystemMessage.getText()
-                    : "";
-            String newQuestion = newUserMessage.getText() == null
-                    ? ""
-                    : newUserMessage.getText();
-            ChatCompletionRequest request = ChatCompletionRequest.builder()
-                    .model(OPEN_AI_MODEL_4O_MINI)
-                    .messages(List.of(
-                            new ChatMessage("system",
-                                    "Sei un assistente che deve capire se l'ultima domanda dell'utente è un chiarimento "
-                                    + "rispetto alla domanda precedente oppure una nuova domanda. "
-                                    + "Rispondi solo con chiarimento o nuova domanda"),
-                            new ChatMessage("user",
-                                    "Questa è la domanda precedente: " + previousQuestion),
-                            new ChatMessage("user",
-                                    "Questa è la risposta a quella domanda: " + previousAnswer),
-                            new ChatMessage("user",
-                                    "Questa è la nuova domanda: " + newQuestion)
-                    ))
-                    .maxTokens(10)
-                    .temperature(0.0)
-                    .build();
-            ChatCompletionResult result = getOpenAiService().createChatCompletion(request);
-            String assistantResponse = result.getChoices().get(0).getMessage().getContent();
-            log.info("è un chiarimento = [{}]", assistantResponse);
-            String normalized = assistantResponse == null ? "" : assistantResponse.trim().toLowerCase();
-            ret = normalized.contains("chiarimento");
-        }
-        return ret;
     }
 
     //metodo che torna il numero di token associati ad un testo usando un
