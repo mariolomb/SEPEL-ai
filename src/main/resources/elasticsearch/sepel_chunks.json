@@ -1,0 +1,76 @@
+{
+    "settings": {
+        "number_of_shards": 1,
+        "number_of_replicas": 0
+    },
+    "mappings": {
+        "dynamic": "strict",
+        "properties": {
+            "id": {"type": "keyword"},
+            "idDocumento": {"type": "keyword"},
+            "idContenuto": {"type": "integer"},
+            "tipoContenuto": {"type": "keyword"},
+            "titolo": {
+                "type": "text",
+                "analyzer": "italian",
+                "fields": {
+                    "keyword": {"type": "keyword", "ignore_above": 1024},
+                    "standard": {"type": "text", "analyzer": "standard"}
+                }
+            },
+            "autore": {"type": "keyword"},
+            "data": {"type": "date", "format": "strict_date"},
+            "numeroChunk": {"type": "integer"},
+            "totaleChunk": {"type": "integer"},
+            "idParte": {"type": "integer"},
+            "numeroParte": {"type": "integer"},
+            "titoloParte": {
+                "type": "text",
+                "analyzer": "italian",
+                "fields": {
+                    "keyword": {"type": "keyword", "ignore_above": 1024},
+                    "standard": {"type": "text", "analyzer": "standard"}
+                }
+            },
+            "tipoParte": {"type": "keyword"},
+            "testoChunk": {
+                "type": "text",
+                "analyzer": "italian",
+                "fields": {
+                    "standard": {"type": "text", "analyzer": "standard"}
+                }
+            },
+            "numeroToken": {"type": "integer"},
+            "offsetInizio": {"type": "integer"},
+            "offsetFine": {"type": "integer"},
+            "modelloEmbedding": {"type": "keyword"},
+            "versioneChunking": {"type": "integer"},
+            "classificazioni": {
+                "type": "nested",
+                "properties": {
+                    "idMateria": {"type": "integer"},
+                    "materia": {"type": "keyword"},
+                    "idArgomento": {"type": "integer"},
+                    "argomento": {"type": "keyword"},
+                    "idOggetto": {"type": "integer"},
+                    "oggetto": {"type": "keyword"}
+                }
+            },
+            "idMaterie": {"type": "integer"},
+            "idArgomenti": {"type": "integer"},
+            "idOggetti": {"type": "integer"},
+            "embedding": {
+                "type": "dense_vector",
+                "dims": 1536,
+                "index": true,
+                "similarity": "cosine",
+                "index_options": {
+                    "type": "int8_hnsw",
+                    "m": 16,
+                    "ef_construction": 100
+                }
+            },
+            "dataIndicizzazione": {"type": "date", "format": "epoch_millis"}
+        }
+    }
+}

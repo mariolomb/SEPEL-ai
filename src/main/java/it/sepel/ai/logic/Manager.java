@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.shiro.SecurityUtils;
@@ -87,11 +88,20 @@ public class Manager {
     }
 
     public String extractTextFromPDF(MultipartFile file) throws IOException {
-        try (InputStream inputStream = file.getInputStream()) {
-            PDDocument document = PDDocument.load(inputStream);
+        try (InputStream inputStream = file.getInputStream(); PDDocument document = PDDocument.load(inputStream)) {
             PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            stripper.setLineSeparator("\n");
+            stripper.setParagraphStart("");
+            stripper.setParagraphEnd("\n\n");
+            stripper.setPageStart("");
+            stripper.setPageEnd("\n\n");
             String text = stripper.getText(document);
-            document.close();
+            if (StringUtils.isBlank(text)) {
+                throw new IOException("Nessun testo estratto dal PDF: " + file.getOriginalFilename());
+            }
+            log.info("PDF [{}] | Pagine [{}] | Caratteri estratti [{}]",
+                    file.getOriginalFilename(), document.getNumberOfPages(), text.length());
             return text;
         }
     }

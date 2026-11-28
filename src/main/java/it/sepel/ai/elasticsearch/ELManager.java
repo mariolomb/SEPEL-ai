@@ -14,7 +14,6 @@ import it.sepel.ai.logic.Manager;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -124,7 +123,11 @@ public class ELManager {
              }
         """;
         queryJson = queryJson.formatted(idContenuto, tipoContenuto);
-        SearchRequest searchRequest = new SearchRequest.Builder().withJson(new ByteArrayInputStream(queryJson.getBytes())).build();
+
+        SearchRequest searchRequest = new SearchRequest.Builder()
+                .index("sepel_ai")
+                .withJson(new ByteArrayInputStream(queryJson.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .build();
 
         // Esegue la ricerca
         SearchResponse<Contenuto> response = elasticsearchClient.search(searchRequest, Contenuto.class);
@@ -138,125 +141,151 @@ public class ELManager {
     }
 
     public List<Contenuto> searchContenuti(ELSearch st) throws Exception {
-        // 1) Input & serializzazioni
         List<Double> searchTermEmbedding = st.getSearchTermEmbedding();
-        log.info("dimensione searchTermEmbedding [" + (searchTermEmbedding == null ? 0 : searchTermEmbedding.size()) + "]");
-
+        log.info("dimensione searchTermEmbedding [{}]", searchTermEmbedding == null ? 0 : searchTermEmbedding.size());
         if (st.getRequestedMatters() == null || st.getRequestedMatters().isEmpty()) {
             throw new AppException("Selezionare almeno una materia");
         }
-
         ObjectMapper objectMapper = new ObjectMapper();
         String searchTermEmbeddingString = objectMapper.writeValueAsString(searchTermEmbedding);
         String domandaJson = objectMapper.writeValueAsString(st.getSearchTerm());
+        String mattersJsonArray = objectMapper.writeValueAsString(st.getRequestedMatters());
 
-        String mattersJsonArray = st.getRequestedMatters().stream()
-                .map(m -> "\"" + m + "\"")
-                .collect(Collectors.joining(", ", "[", "]"));
-
-        String filterPart = "\"filter\": [ { \"terms\": { \"materia\": " + mattersJsonArray + " } } ],";
-
-        // 2) Query: testo obbligatorio (match OR 60% + match_phrase) + vettore; recency con gauss; rescore forte sul match_phrase
-        String queryJson = String.format("""
-    {
-      "size": 10,
-      "query": {
-        "function_score": {
-          "query": {
-            "script_score": {
-              "query": {
-                "bool": {
-                  %s
-                  "must": [
-                    {
-                      "bool": {
-                        "should": [
-                          {
-                            "match": {
-                              "testo": {
-                                "query": %s,
-                                "operator": "OR",
-                                "minimum_should_match": "60%%"
-                              }
-                            }
-                          },
-                          {
-                            "match_phrase": {
-                              "testo": {
-                                "query": %s,
-                                "slop": 3,
-                                "boost": 2.0
-                              }
-                            }
-                          }
-                        ],
-                        "minimum_should_match": 1
-                      }
+        String queryJson = """
+        {
+            "size": 20,
+            "query": {
+                "script_score": {
+                    "query": {
+                        "bool": {
+                            "filter": [
+                                {"terms": {"materia": %s}},
+                                {"exists": {"field": "embedding"}}
+                            ]
+                        }
+                    },
+                    "script": {
+                        "source": "(cosineSimilarity(params.q, 'embedding') + 1.0) / 2.0",
+                        "params": {
+                            "q": %s
+                        }
                     }
-                  ]
                 }
-              },
-              "script": {
-                "source": "(cosineSimilarity(params.q, 'embedding') + 1.0) * params.alpha + _score * params.beta",
-                "params": {
-                  "q": %s,
-                  "alpha": 0.5,
-                  "beta": 2.0
-                }
-              }
             }
-          },
-          "functions": [
+        }
+        """.formatted(mattersJsonArray, searchTermEmbeddingString);
+        /*
+        String queryJson = """
             {
-              "gauss": {
-                "data": { "origin": "now", "scale": "7300d", "offset": "0d", "decay": 0.95 }
-              },
-              "weight": 1.0
+                "size": 10,
+                "query": {
+                    "function_score": {
+                        "query": {
+                            "script_score": {
+                                "query": {
+                                    "bool": {
+                                        "filter": [
+                                            {
+                                                "terms": {
+                                                    "materia": %s
+                                                }
+                                            }
+                                        ],
+                                        "should": [
+                                            {
+                                                "multi_match": {
+                                                    "query": %s,
+                                                    "fields": ["titolo^4", "abstract^3", "testo"],
+                                                    "operator": "OR",
+                                                    "minimum_should_match": "40%%",
+                                                    "type": "best_fields",
+                                                    "tie_breaker": 0.3
+                                                }
+                                            },
+                                            {
+                                                "multi_match": {
+                                                    "query": %s,
+                                                    "fields": ["titolo^5", "abstract^3", "testo^2"],
+                                                    "type": "phrase",
+                                                    "slop": 5
+                                                }
+                                            }
+                                        ],
+                                        "minimum_should_match": 1
+                                    }
+                                },
+                                "script": {
+                                    "source": "(cosineSimilarity(params.q, 'embedding') + 1.0) * params.alpha + _score * params.beta",
+                                    "params": {
+                                        "q": %s,
+                                        "alpha": 0.5,
+                                        "beta": 2.0
+                                    }
+                                }
+                            }
+                        },
+                        "functions": [
+                            {
+                                "gauss": {
+                                    "data": {
+                                        "origin": "now",
+                                        "scale": "7300d",
+                                        "offset": "0d",
+                                        "decay": 0.95
+                                    }
+                                },
+                                "weight": 1.0
+                            }
+                        ],
+                        "score_mode": "sum",
+                        "boost_mode": "multiply"
+                    }
+                },
+                "rescore": {
+                    "window_size": 200,
+                    "query": {
+                        "rescore_query": {
+                            "multi_match": {
+                                "query": %s,
+                                "fields": ["titolo^5", "abstract^3", "testo^2"],
+                                "type": "phrase",
+                                "slop": 2
+                            }
+                        },
+                        "query_weight": 1.0,
+                        "rescore_query_weight": 3.0
+                    }
+                }
             }
-          ],
-          "score_mode": "sum",
-          "boost_mode": "multiply"
-        }
-      },
-      "rescore": {
-        "window_size": 200,
-        "query": {
-          "rescore_query": {
-            "match_phrase": {
-              "testo": {
-                "query": %s,
-                "slop": 2
-              }
-            }
-          },
-          "query_weight": 1.0,
-          "rescore_query_weight": 3.0
-        }
-      }
-    }
-    """, filterPart, domandaJson, domandaJson, searchTermEmbeddingString, domandaJson);
-
+            """.formatted(mattersJsonArray, domandaJson, domandaJson, searchTermEmbeddingString, domandaJson);*/
         SearchRequest searchRequest = new SearchRequest.Builder()
                 .index("sepel_ai")
                 .withJson(new ByteArrayInputStream(queryJson.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .build();
-
         SearchResponse<Contenuto> response = elasticsearchClient.search(searchRequest, Contenuto.class);
-
         List<Contenuto> ret = new ArrayList<>();
         List<Hit<Contenuto>> hits = response.hits().hits();
-        log.info("Trovati [" + hits.size() + "] contenuti su EL");
+        log.info("========== RISULTATI ELASTICSEARCH ==========");
+        log.info("Query ricerca [{}]", st.getSearchTerm());
+        log.info("Materie richieste [{}]", st.getRequestedMatters());
+        log.info("Tempo ricerca [{} ms]", response.took());
+        log.info("Trovati [{}] contenuti su EL", hits.size());
+        int posizione = 0;
         for (Hit<Contenuto> hit : hits) {
             double score = hit.score() != null ? hit.score() : 0.0;
             Contenuto c = hit.source();
+            if (c == null) {
+                continue;
+            }
             c.setScores(String.format("%.2f", score));
             c.setScore(score);
             c.setLink(Manager.linkAllegatoMap.get(c.getTipoContenuto()) + c.getIdContenuto());
             c.setTipoContenuto(Manager.typeAllegatoMap.get(c.getTipoContenuto()));
             ret.add(c);
-            log.info("Contenuto trovato: Tipo = " + c.getTipoContenuto() + ", ID = " + c.getIdContenuto()
-                    + ", Score = " + score + " Data [" + c.getData() + "] Titolo [" + c.getTitolo() + "]");
+            log.info("{} | ID: {} | Tipo: {} | Score: {} | Data: {} | Titolo: {}",
+                    ++posizione, c.getIdContenuto(), c.getTipoContenuto(), score, c.getData(), c.getTitolo());
         }
+        log.info("=============================================");
         return ret;
     }
 

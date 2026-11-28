@@ -1,0 +1,48 @@
+{
+    "settings": {
+        "number_of_shards": 1,
+        "number_of_replicas": 0
+    },
+    "mappings": {
+        "dynamic": "strict",
+        "properties": {
+            "idDocumento": {"type": "keyword"},
+            "idContenuto": {"type": "integer"},
+            "tipoContenuto": {"type": "keyword"},
+            "titolo": {
+                "type": "text",
+                "analyzer": "italian",
+                "fields": {
+                    "keyword": {"type": "keyword", "ignore_above": 1024},
+                    "standard": {"type": "text", "analyzer": "standard"}
+                }
+            },
+            "sottotitolo": {"type": "text", "analyzer": "italian"},
+            "autore": {"type": "keyword"},
+            "data": {"type": "date", "format": "strict_date"},
+            "testo": {"type": "text", "index": false},
+            "versioneFormato": {"type": "integer"},
+            "classificazioni": {
+                "type": "nested",
+                "properties": {
+                    "idMateria": {"type": "integer"},
+                    "materia": {"type": "keyword"},
+                    "idArgomento": {"type": "integer"},
+                    "argomento": {"type": "keyword"},
+                    "idOggetto": {"type": "integer"},
+                    "oggetto": {"type": "keyword"}
+                }
+            },
+            "parti": {
+                "type": "object",
+                "properties": {
+                    "idParte": {"type": "integer"},
+                    "numeroParte": {"type": "integer"},
+                    "titolo": {"type": "text", "index": false},
+                    "tipoParte": {"type": "keyword"},
+                    "testo": {"type": "text", "index": false}
+                }
+            }
+        }
+    }
+}
