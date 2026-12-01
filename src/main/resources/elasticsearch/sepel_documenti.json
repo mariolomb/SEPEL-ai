@@ -30,7 +30,20 @@
                     "idArgomento": {"type": "integer"},
                     "argomento": {"type": "keyword"},
                     "idOggetto": {"type": "integer"},
-                    "oggetto": {"type": "keyword"}
+                    "oggetto": {"type": "keyword"},
+                    "idNaturaAtto": {"type": "integer"},
+                    "naturaAtto": {"type": "keyword"},
+                    "numeroAtto": {"type": "keyword"},
+                    "numeroAttoNormalizzato": {"type": "keyword"},
+                    "aliasNumeroAtto": {"type": "keyword"},
+                    "annoAtto": {"type": "integer"},
+                    "idOrgano": {"type": "integer"},
+                    "organo": {"type": "keyword"},
+                    "idRegione": {"type": "integer"},
+                    "protocollo": {"type": "keyword"},
+                    "protocolloNormalizzato": {"type": "keyword"},
+                    "numeroGU": {"type": "keyword"},
+                    "dataGU": {"type": "date", "format": "strict_date"}
                 }
             },
             "parti": {

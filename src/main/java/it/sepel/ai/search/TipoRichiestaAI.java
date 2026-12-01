@@ -1,0 +1,8 @@
+package it.sepel.ai.search;
+
+public enum TipoRichiestaAI {
+    CONSULTAZIONE_PUNTUALE,
+    INTERPRETAZIONE_GIURIDICA,
+    PROCEDIMENTO_AMMINISTRATIVO,
+    RICERCA_DOCUMENTALE
+}

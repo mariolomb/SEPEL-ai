@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import it.sepel.ai.indexing.domain.ClassificazioneAI;
+import it.sepel.ai.indexing.domain.MetadatiGiuridiciAI;
 
 @Mapper
 public interface ApplicationMapper {
@@ -25,4 +27,6 @@ public interface ApplicationMapper {
     List<String> loadMaterie();
     void updateRating(Rating r);
     void deleteCronologia(String codiceAbbonato);
+    List<ClassificazioneAI> loadTassonomiaAI();
+    List<MetadatiGiuridiciAI> loadMetadatiGiuridiciAI();
 }

@@ -177,4 +177,125 @@
             visibile = 'SI' order by descrizione
     </select>
     
+    <select id="loadTassonomiaAI" resultType="it.sepel.ai.indexing.domain.ClassificazioneAI">
+        SELECT
+            m.id_materie AS idMateria,
+            m.descrizione AS materia,
+            a.id_argomenti AS idArgomento,
+            a.descrizione AS argomento,
+            o.id_oggetti AS idOggetto,
+            o.descrizione AS oggetto
+        FROM `SEPEL-quesiti`.cod_materie m
+        LEFT JOIN `SEPEL-quesiti`.cod_argomenti a
+            ON a.fk_id_materie = m.id_materie
+        LEFT JOIN `SEPEL-quesiti`.cod_oggetti o
+            ON o.fk_id_argomenti = a.id_argomenti
+            AND o.fk_id_materie = m.id_materie
+        ORDER BY m.id_materie, a.id_argomenti, o.id_oggetti
+    </select>
+    
+    <select id="loadMetadatiGiuridiciAI" resultType="it.sepel.ai.indexing.domain.MetadatiGiuridiciAI">
+        SELECT
+            CONCAT('NORMATIVA:',n.id_normativa) AS idDocumento,
+            n.id_normativa AS idContenuto,
+            'NORMATIVA' AS tipoContenuto,
+            n.titolo AS titolo,
+            n.fk_cod_tipo_normativa AS idNaturaAtto,
+            t.descrizione AS naturaAtto,
+            n.numero AS numeroAtto,
+            DATE_FORMAT(n.data,'%Y-%m-%d') AS dataAtto,
+            YEAR(n.data) AS annoAtto,
+            NULL AS idOrgano,
+            NULL AS organo,
+            n.fk_id_regione AS idRegione,
+            NULL AS protocollo,
+            n.numero_gu AS numeroGU,
+            DATE_FORMAT(n.data_gu,'%Y-%m-%d') AS dataGU
+        FROM archivio_leggi.normativa n
+        LEFT JOIN archivio_leggi.cod_natura_atto_normativa t
+            ON t.id = n.fk_cod_tipo_normativa
+        WHERE n.visibile = 'S'
+        AND EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.classificazioni c
+            WHERE c.id_contenuto = n.id_normativa
+            AND c.tipo_contenuto = 'NORMATIVA'
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.annullati a
+            WHERE a.id_contenuto = n.id_normativa
+            AND a.tipo_contenuto = 'NORMATIVA'
+        )
+        UNION ALL
+        SELECT
+            CONCAT('GIURISPRUDENZA:',g.id_giurisprudenza),
+            g.id_giurisprudenza,
+            'GIURISPRUDENZA',
+            g.titolo,
+            g.fk_cod_tipo_giurisprudenza,
+            t.descrizione,
+            g.numero,
+            DATE_FORMAT(g.data,'%Y-%m-%d'),
+            YEAR(g.data),
+            g.fk_cod_organo,
+            o.descrizione,
+            g.fk_id_regione,
+            NULL,
+            NULL,
+            NULL
+        FROM archivio_leggi.giurisprudenza g
+        LEFT JOIN archivio_leggi.cod_natura_atto_giurisprudenza t
+            ON t.id = g.fk_cod_tipo_giurisprudenza
+        LEFT JOIN archivio_leggi.cod_organo o
+            ON o.id = g.fk_cod_organo
+        WHERE g.visibile = 'S'
+        AND EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.classificazioni c
+            WHERE c.id_contenuto = g.id_giurisprudenza
+            AND c.tipo_contenuto = 'GIURISPRUDENZA'
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.annullati a
+            WHERE a.id_contenuto = g.id_giurisprudenza
+            AND a.tipo_contenuto = 'GIURISPRUDENZA'
+        )
+        UNION ALL
+        SELECT
+            CONCAT('PRASSI:',p.id_prassi),
+            p.id_prassi,
+            'PRASSI',
+            p.titolo,
+            p.fk_cod_tipo_prassi,
+            t.descrizione,
+            p.numero,
+            DATE_FORMAT(p.data,'%Y-%m-%d'),
+            YEAR(p.data),
+            NULL,
+            NULL,
+            p.fk_id_regione,
+            p.protocollo,
+            p.numero_gu,
+            DATE_FORMAT(p.data_gu,'%Y-%m-%d')
+        FROM archivio_leggi.prassi p
+        LEFT JOIN archivio_leggi.cod_natura_atto_prassi t
+            ON t.id = p.fk_cod_tipo_prassi
+        WHERE p.visibile = 'S'
+        AND EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.classificazioni c
+            WHERE c.id_contenuto = p.id_prassi
+            AND c.tipo_contenuto = 'PRASSI'
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM `SEPEL-classificatore`.annullati a
+            WHERE a.id_contenuto = p.id_prassi
+            AND a.tipo_contenuto = 'PRASSI'
+        )
+        ORDER BY tipoContenuto,idContenuto
+    </select>
+    
 </mapper>
