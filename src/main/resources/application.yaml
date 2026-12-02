@@ -47,3 +47,5 @@ sepel:
   indexing:
     legacy:
       enabled: false
+  ricerca:
+    api-key: "fd9e6f0c211a4778b42b24a44a7ab9d85e554bb44d6a51ce95816f49daf6acb1"

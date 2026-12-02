@@ -12,9 +12,10 @@ public class FilterConfiguration {
     public FilterRegistrationBean<IpWhiteListFilter> loggingFilter() {
         FilterRegistrationBean<IpWhiteListFilter> registrationBean = new FilterRegistrationBean<>();
         registrationBean.setFilter(new IpWhiteListFilter());
-        registrationBean.addUrlPatterns("/getEmbeddingString"); // Filtra SOLO questa rotta
-        registrationBean.setOrder(1); // Imposta la priorità del filtro
+        registrationBean.addUrlPatterns(
+                "/getEmbeddingString",
+                "/api/ricerca-portale");
+        registrationBean.setOrder(1);
         return registrationBean;
     }
-
 }

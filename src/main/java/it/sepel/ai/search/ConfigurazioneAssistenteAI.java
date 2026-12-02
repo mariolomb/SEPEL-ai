@@ -4,6 +4,8 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import it.sepel.ai.indexing.TokenizerAI;
 import it.sepel.ai.openai.OpenAIManager;
 import it.sepel.ai.mapper.ApplicationMapper;
+import it.sepel.ai.search.portale.CacheRicercaPortaleAI;
+import it.sepel.ai.search.portale.RicercaPortaleAI;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
@@ -27,22 +29,40 @@ public class ConfigurazioneAssistenteAI {
     }
 
     @Bean
+    public GeneratoreEmbeddingDomandaAI generatoreEmbeddingDomandaAI(
+            OpenAIManager openAIManager) {
+        return testo -> openAIManager.generateEmbedding(testo)
+                .stream()
+                .map(Double::floatValue)
+                .toList();
+    }
+
+    @Bean
+    public MotoreRicercaAI motoreRicercaAI(
+            ElasticsearchClient client) {
+        return new MotoreRicercaAI(client);
+    }
+
+    @Bean
+    public CaricatoreMetadatiAI caricatoreMetadatiAI(
+            ElasticsearchClient client) {
+        return new CaricatoreMetadatiAI(client);
+    }
+
+    @Bean
     public CoordinatoreRicercaAI coordinatoreRicercaAI(
             ElasticsearchClient client,
             AnalizzatoreDomandaAI analizzatore,
-            OpenAIManager openAIManager) {
-        GeneratoreEmbeddingDomandaAI generatoreEmbedding = testo
-                -> openAIManager.generateEmbedding(testo)
-                        .stream()
-                        .map(Double::floatValue)
-                        .toList();
+            GeneratoreEmbeddingDomandaAI generatoreEmbedding,
+            MotoreRicercaAI motoreRicerca,
+            CaricatoreMetadatiAI caricatoreMetadati) {
         return new CoordinatoreRicercaAI(
                 analizzatore,
                 generatoreEmbedding,
-                new MotoreRicercaAI(client),
+                motoreRicerca,
                 new RicercaRiferimentiAI(client),
                 new RicercaArticoliAI(client),
-                new CaricatoreMetadatiAI(client),
+                caricatoreMetadati,
                 new DeduplicatoreFontiAI());
     }
 
@@ -75,5 +95,23 @@ public class ConfigurazioneAssistenteAI {
                 analizzatore,
                 assistente,
                 generatoreRisposta);
+    }
+
+    @Bean
+    public CacheRicercaPortaleAI cacheRicercaPortaleAI() {
+        return new CacheRicercaPortaleAI();
+    }
+
+    @Bean
+    public RicercaPortaleAI ricercaPortaleAI(
+            GeneratoreEmbeddingDomandaAI generatoreEmbedding,
+            MotoreRicercaAI motoreRicerca,
+            CaricatoreMetadatiAI caricatoreMetadati,
+            CacheRicercaPortaleAI cache) {
+        return new RicercaPortaleAI(
+                generatoreEmbedding,
+                motoreRicerca,
+                caricatoreMetadati,
+                cache);
     }
 }
