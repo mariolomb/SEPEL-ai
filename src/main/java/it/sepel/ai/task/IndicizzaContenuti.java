@@ -12,8 +12,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Service
+@ConditionalOnProperty(
+        name = "sepel.indexing.legacy.enabled",
+        havingValue = "true",
+        matchIfMissing = false)
 public class IndicizzaContenuti {
 
     private static final Logger log = LoggerFactory.getLogger(IndicizzaContenuti.class);
@@ -104,6 +109,5 @@ public class IndicizzaContenuti {
         }
         return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
     }
-    */
-
+     */
 }

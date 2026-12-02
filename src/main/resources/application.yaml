@@ -42,3 +42,8 @@ server:
 
 mybatis:
   mapper-locations: classpath:maps/*.xml
+  
+sepel:
+  indexing:
+    legacy:
+      enabled: false

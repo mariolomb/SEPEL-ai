@@ -17,6 +17,7 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
     private static final Logger log = LoggerFactory.getLogger(CostruttoreContestoBilanciatoAI.class);
     private static final int MAX_TOKEN = ConfigurazioneSelezioneAI.MAX_TOKEN_CONTESTO;
     private static final int RISERVA_TOKEN = 100;
+    private static final int MAX_TOKEN_MEMORIA = 6000;
     private final CaricatoreDocumentiAI caricatore;
     private final TokenizerAI tokenizer;
     private record TestoFonte(String testo, String modalita) {
@@ -41,8 +42,33 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
     }
     @Override
     public ContestoRispostaAI costruisci(RisultatoRerankingAI selezione) throws Exception {
+        return costruisci(selezione, List.of());
+    }
+    public ContestoRispostaAI costruisci(
+            RisultatoRerankingAI selezione,
+            List<FonteContestoAI> memoria) throws Exception {
         long start = System.currentTimeMillis();
-        log.info("COSTRUTTORE CONTESTO BILANCIATO VERSIONE 2");
+        log.info("COSTRUTTORE CONTESTO BILANCIATO VERSIONE 3");
+        Map<String, CandidatoRicercaAI> candidatiAttuali = new LinkedHashMap<>();
+        for (CandidatoRicercaAI c : selezione.retrieval().candidati()) {
+            candidatiAttuali.put(c.getIdDocumento(), c);
+            for (CandidatoRicercaAI alternativa : c.getAlternative()) {
+                candidatiAttuali.put(alternativa.getIdDocumento(), alternativa);
+            }
+        }
+        List<FonteContestoAI> memoriaUtile = new ArrayList<>();
+        if (memoria != null) {
+            Set<String> visti = new LinkedHashSet<>();
+            for (int i = memoria.size() - 1; i >= 0; i--) {
+                FonteContestoAI f = memoria.get(i);
+                if (f != null && f.idDocumento() != null
+                        && f.testo() != null && !f.testo().isBlank()
+                        && candidatiAttuali.containsKey(f.idDocumento())
+                        && visti.add(f.idDocumento())) {
+                    memoriaUtile.add(f);
+                }
+            }
+        }
         List<String> avvertenze = costruisciAvvertenze(selezione.retrieval());
         List<Materiale> materiali = new ArrayList<>();
         for (FonteSelezionataAI f : selezione.fonti()) {
@@ -73,6 +99,9 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
                         Integer::sum);
             }
         }
+        int riservaMemoria = memoriaUtile.isEmpty() ? 0
+                : Math.min(MAX_TOKEN_MEMORIA, Math.max(0, MAX_TOKEN - RISERVA_TOKEN - utilizzati));
+        int limiteNuoveFonti = MAX_TOKEN - RISERVA_TOKEN - riservaMemoria;
         for (ConfigurazioneSelezioneAI.QuotaTipo quota : ConfigurazioneSelezioneAI.QUOTE) {
             List<Materiale> perTipo = materiali.stream()
                     .filter(m -> quota.tipoContenuto().equals(m.documento().getTipoContenuto()))
@@ -84,7 +113,7 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
                 Materiale m = perTipo.get(i);
                 int budget = Math.min(
                         Math.min(budgetMassimoDocumento(m), residuoTipo / (perTipo.size() - i)),
-                        MAX_TOKEN - RISERVA_TOKEN - utilizzati);
+                        limiteNuoveFonti - utilizzati);
                 Blocco blocco = preparaBlocco(m, "F" + (blocchi.size() + 1), budget);
                 if (blocco == null) {
                     continue;
@@ -97,6 +126,62 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
                 utilizzatiPerTipo.merge(quota.tipoContenuto(), token, Integer::sum);
             }
         }
+        int tokenMemoria = 0;
+        Set<String> integratiMemoria = new LinkedHashSet<>();
+        for (FonteContestoAI f : memoriaUtile) {
+            int budget = Math.min(riservaMemoria - tokenMemoria,
+                    MAX_TOKEN - RISERVA_TOKEN - utilizzati);
+            if (budget <= 0) {
+                break;
+            }
+            int indice = -1;
+            for (int i = 0; i < blocchi.size(); i++) {
+                if (blocchi.get(i).fonte().idDocumento().equals(f.idDocumento())) {
+                    indice = i;
+                    break;
+                }
+            }
+            if (indice >= 0) {
+                Blocco attuale = blocchi.get(indice);
+                if (attuale.materiale().selezione().riferimentoEsplicitoVerificato()
+                        || "INTEGRALE".equals(attuale.fonte().modalitaRecupero())
+                        || attuale.fonte().testo().contains(f.testo().strip())) {
+                    continue;
+                }
+                String testoUnito = attuale.fonte().testo() + "\\n\\n"
+                        + "[ESTRATTO DOCUMENTALE DELLA CONVERSAZIONE PRECEDENTE]\\n"
+                        + f.testo();
+                Blocco unito = creaBlocco(attuale.materiale(), attuale.fonte().codice(),
+                        new TestoFonte(testoUnito, "ESTRATTI"));
+                int aggiunti = unito.fonte().numeroToken() - attuale.fonte().numeroToken();
+                if (aggiunti > 0 && aggiunti <= budget) {
+                    blocchi.set(indice, unito);
+                    utilizzati += aggiunti;
+                    tokenMemoria += aggiunti;
+                    integratiMemoria.add(f.idDocumento());
+                }
+            } else {
+                CandidatoRicercaAI candidato = candidatiAttuali.get(f.idDocumento());
+                DocumentoAI documento = candidato.getDocumento();
+                if (documento == null) {
+                    continue;
+                }
+                FonteSelezionataAI fonteMemoria = new FonteSelezionataAI(
+                        candidato, 0, f.ruolo(), "Fonte citata nella conversazione e ritrovata nella ricerca", false);
+                TestoFonte testo = new TestoFonte(f.testo(), f.modalitaRecupero());
+                Materiale materiale = new Materiale(fonteMemoria, documento, testo, testo);
+                Blocco blocco = creaBlocco(materiale, "F" + (blocchi.size() + 1), testo);
+                if (blocco.fonte().numeroToken() <= budget) {
+                    blocchi.add(blocco);
+                    inclusi.add(f.idDocumento());
+                    integratiMemoria.add(f.idDocumento());
+                    utilizzati += blocco.fonte().numeroToken();
+                    tokenMemoria += blocco.fonte().numeroToken();
+                }
+            }
+        }
+        log.info("MEMORIA CONVERSAZIONALE | CANDIDATI [{}] | INTEGRATI [{}] | TOKEN [{}]",
+                memoriaUtile.size(), integratiMemoria.size(), tokenMemoria);
         List<Materiale> ordinati = new ArrayList<>(materiali);
         ordinati.sort(Comparator.comparingInt(this::prioritaResiduo)
                 .thenComparingInt(m -> m.selezione().candidato().getMigliorePosizione())
@@ -104,6 +189,9 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
                         (Materiale m) -> m.selezione().candidato().getMigliorScoreRrf()).reversed())
                 .thenComparing(m -> m.documento().getIdDocumento()));
         for (Materiale m : ordinati) {
+            if (integratiMemoria.contains(m.documento().getIdDocumento())) {
+                continue;
+            }
             int residuo = MAX_TOKEN - RISERVA_TOKEN - utilizzati;
             if (residuo <= 0) {
                 break;
@@ -173,7 +261,9 @@ public class CostruttoreContestoBilanciatoAI extends CostruttoreContestoAI {
             log.info("FONTE [{}] | DOCUMENTO [{}] | MODALITA [{}] | TOKEN [{}]",
                     f.codice(), f.idDocumento(), f.modalitaRecupero(), f.numeroToken());
         }
-        int esclusi = materiali.size() - fonti.size();
+        int esclusi = (int) materiali.stream()
+                .filter(m -> !idsFinali.contains(m.documento().getIdDocumento()))
+                .count();
         int token = tokenizer.contaToken(contesto.toString());
         long tempo = System.currentTimeMillis() - start;
         log.info("CONTESTO BILANCIATO | FONTI [{}] | ESCLUSE [{}] | TOKEN [{}] | TEMPO [{} ms]",

@@ -1,4 +1,3 @@
-
 package it.sepel.ai.search;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
@@ -9,6 +8,9 @@ import com.theokanning.openai.embedding.EmbeddingRequest;
 import it.sepel.ai.indexing.ConfigurazioneChunking;
 import it.sepel.ai.indexing.TokenizerAI;
 import java.time.Duration;
+import it.sepel.ai.domain.QueryAnalysis;
+import it.sepel.ai.domain.TutorChatSession;
+import it.sepel.ai.domain.TutorChatMessage;
 import java.util.List;
 import java.util.Scanner;
 import org.apache.http.HttpHost;
@@ -19,11 +21,6 @@ public class TestAssistenteSepelAI {
     private static final String MODELLO_ANALISI = "gpt-5.4";
     private static final String MODELLO_RERANKING = "gpt-4o";
     private static final String MODELLO_RISPOSTA = "gpt-4o";
-    
-    
-    
-
-    private static final boolean SELEZIONE_ALGORITMICA = true;
 
     public static void main(String[] args) throws Exception {
         System.out.println("========== INIZIALIZZAZIONE SEPEL AI ==========");
@@ -79,7 +76,11 @@ public class TestAssistenteSepelAI {
                     new CostruttoreContestoBilanciatoAI(caricatore, tokenizer),
                     generatoreRisposta);
             AssistenteSepelAI assistente = assistenteB;
-            String strategia = "B - SELEZIONE ALGORITMICA";
+            GestoreConversazioneAI gestore = new GestoreConversazioneAI(
+                    analizzatore, assistenteB, generatoreRisposta);
+            TutorChatSession sessione = new TutorChatSession("Test");
+            boolean conversazionale = true;
+            String strategia = "C - CONVERSAZIONE";
             System.out.println("========== SEPEL AI INIZIALIZZATO ==========");
             System.out.println("MODELLO ANALISI: " + MODELLO_ANALISI);
             System.out.println("MODELLO RERANKING: " + MODELLO_RERANKING);
@@ -90,6 +91,8 @@ public class TestAssistenteSepelAI {
                 System.out.println("STRATEGIA ATTIVA: " + strategia);
                 System.out.println("A    - Reranking LLM");
                 System.out.println("B    - Selezione algoritmica");
+                System.out.println("C    - Conversazione");
+                System.out.println("RESET - Nuova sessione conversazionale");
                 System.out.println("EXIT - Termina");
                 System.out.println("Inserire una domanda oppure un comando:");
                 System.out.println("============================================================");
@@ -103,14 +106,27 @@ public class TestAssistenteSepelAI {
                 }
                 if ("A".equalsIgnoreCase(domanda)) {
                     assistente = assistenteA;
+                    conversazionale = false;
                     strategia = "A - RERANKING LLM";
                     System.out.println("STRATEGIA ATTIVATA: " + strategia);
                     continue;
                 }
                 if ("B".equalsIgnoreCase(domanda)) {
                     assistente = assistenteB;
+                    conversazionale = false;
                     strategia = "B - SELEZIONE ALGORITMICA";
                     System.out.println("STRATEGIA ATTIVATA: " + strategia);
+                    continue;
+                }
+                if ("C".equalsIgnoreCase(domanda)) {
+                    conversazionale = true;
+                    strategia = "C - CONVERSAZIONE";
+                    System.out.println("STRATEGIA ATTIVATA: " + strategia);
+                    continue;
+                }
+                if ("RESET".equalsIgnoreCase(domanda)) {
+                    sessione = new TutorChatSession("Test");
+                    System.out.println("NUOVA SESSIONE: " + sessione.getId());
                     continue;
                 }
                 if (domanda.isBlank()) {
@@ -120,9 +136,24 @@ public class TestAssistenteSepelAI {
                     System.out.println("\n========== ELABORAZIONE DOMANDA ==========");
                     System.out.println("STRATEGIA: " + strategia);
                     System.out.println("DOMANDA: " + domanda);
-                    RispostaAssistenteAI risultato = assistente.rispondi(domanda);
-                    stampaRisultato(risultato);
-                    verificaRisultato(risultato);
+                    if (conversazionale) {
+                        synchronized (sessione) {
+                            RispostaConversazionaleAI risultato = gestore.rispondi(domanda, sessione);
+                            stampaConversazione(risultato);
+                            if (verificaConversazione(risultato, sessione)) {
+                                aggiornaSessione(sessione, risultato);
+                                System.out.println("SESSIONE AGGIORNATA | MESSAGGI CONTESTO: "
+                                        + sessione.getContextMessages().size());
+                                System.out.println("ARGOMENTO CORRENTE: " + sessione.getCurrentTopic());
+                            } else {
+                                System.out.println("SESSIONE NON MODIFICATA");
+                            }
+                        }
+                    } else {
+                        RispostaAssistenteAI risultato = assistente.rispondi(domanda);
+                        stampaRisultato(risultato);
+                        verificaRisultato(risultato);
+                    }
                 } catch (Exception e) {
                     System.err.println("ERRORE ELABORAZIONE DOMANDA: " + e.getMessage());
                     e.printStackTrace();
@@ -130,6 +161,95 @@ public class TestAssistenteSepelAI {
             }
         }
         System.out.println("========== SESSIONE TERMINATA ==========");
+    }
+
+    private static void stampaConversazione(RispostaConversazionaleAI r) {
+        System.out.println("\\n========== ANALISI CONVERSAZIONALE ==========");
+        System.out.println("TIPO MESSAGGIO: " + r.tipoMessaggio());
+        System.out.println("DOMANDA ORIGINALE: " + r.domandaOriginale());
+        System.out.println("DOMANDA AUTONOMA: " + r.domandaAutonoma());
+        System.out.println("RICERCA ESEGUITA: " + (r.ricercaEseguita() ? "SI" : "NO"));
+        if (r.elaborazione() != null) {
+            stampaRisultato(r.elaborazione());
+        } else {
+            stampaContesto(r.contesto());
+            stampaRisposta(r.risposta());
+        }
+        System.out.println("\\n========== PRESTAZIONI CONVERSAZIONALI ==========");
+        System.out.println("ANALISI INPUT: " + r.analisi().tokenInput());
+        System.out.println("ANALISI OUTPUT: " + r.analisi().tokenOutput());
+        System.out.println("GENERAZIONE INPUT: " + r.risposta().tokenInput());
+        System.out.println("GENERAZIONE OUTPUT: " + r.risposta().tokenOutput());
+        System.out.println("TEMPO CONVERSAZIONE: " + r.tempoComplessivo() + " ms");
+    }
+
+    private static boolean verificaConversazione(
+            RispostaConversazionaleAI r, TutorChatSession sessione) {
+        System.out.println("\n========== VERIFICA CONVERSAZIONE ==========");
+        boolean rispostaValida = r.risposta().testo() != null
+                && !r.risposta().testo().isBlank();
+        boolean contestoValido = r.contesto().numeroToken() <= 60000;
+        boolean citazioniValide = r.risposta().citazioniNonValide().isEmpty();
+        boolean fontiCoerenti = r.risposta().fontiCitate().stream()
+                .allMatch(f -> r.contesto().fonti().contains(f));
+        boolean ricercaCoerente = r.ricercaEseguita() == (r.elaborazione() != null);
+        boolean riusoCoerente = r.ricercaEseguita()
+                || (sessione.hasContestoAI()
+                && r.contesto().fonti().containsAll(
+                        sessione.getUltimoContestoAI().fonti())
+                && r.contesto().testoContesto().startsWith(
+                        sessione.getUltimoContestoAI().testoContesto()));
+        boolean percorsoAtteso = r.ricercaEseguita()
+                == (r.tipoMessaggio() != QueryAnalysis.Type.CLARIFICATION
+                || !sessione.hasContestoAI());
+        boolean primoMessaggioValido = sessione.getLastUserMessage() != null
+                || r.tipoMessaggio() == QueryAnalysis.Type.NEW_QUESTION;
+        boolean codiciUnivoci = r.contesto().fonti().stream()
+                .map(FonteContestoAI::codice)
+                .distinct().count() == r.contesto().fonti().size();
+        verifica("Risposta non vuota", rispostaValida);
+        verifica("Rispetto budget contesto", contestoValido);
+        verifica("Citazioni formalmente valide", citazioniValide);
+        verifica("Coerenza fonti citate", fontiCoerenti);
+        verifica("Coerenza risultato ricerca", ricercaCoerente);
+        verifica("Riutilizzo contesto precedente", riusoCoerente);
+        verifica("Percorso coerente con tipo messaggio", percorsoAtteso);
+        verifica("Prima domanda indipendente", primoMessaggioValido);
+        verifica("Univocita codici delle fonti", codiciUnivoci);
+        if (r.risposta().fontiCitate().isEmpty()) {
+            System.out.println("ATTENZIONE: RISPOSTA PRIVA DI CITAZIONI");
+        }
+        boolean esito = rispostaValida && contestoValido && citazioniValide
+                && fontiCoerenti && ricercaCoerente && riusoCoerente
+                && percorsoAtteso && primoMessaggioValido && codiciUnivoci;
+        System.out.println("ESITO CONTROLLI AUTOMATICI: "
+                + (esito ? "SUPERATO" : "FALLITO"));
+        return esito;
+    }
+
+    private static void aggiornaSessione(
+            TutorChatSession sessione, RispostaConversazionaleAI r) {
+        TutorChatMessage utente = new TutorChatMessage("user", r.domandaOriginale());
+        TutorChatMessage risposta = new TutorChatMessage("system", r.risposta().testo());
+        if (r.tipoMessaggio() == QueryAnalysis.Type.NEW_QUESTION) {
+            sessione.setContextStartIndex(sessione.getMessages().size());
+            sessione.setCurrentTopic(r.domandaOriginale());
+            sessione.resetContestoAI();
+        }
+        sessione.addMessage(utente);
+        sessione.addMessage(risposta);
+        sessione.setUltimoContestoAI(r.contesto());
+        sessione.aggiungiFontiCitateAI(r.risposta().fontiCitate());
+        if (r.ricercaEseguita() && r.domandaAutonoma() != null
+                && !r.domandaAutonoma().isBlank()) {
+            sessione.setUltimaDomandaAutonoma(r.domandaAutonoma());
+        }
+        System.out.println("FONTI CITATE IN MEMORIA: "
+                + sessione.getFontiCitateAI().size());
+        for (FonteContestoAI fonte : sessione.getFontiCitateAI()) {
+            System.out.printf("MEMORIA | %s | %s%n",
+                    fonte.idDocumento(), fonte.titolo());
+        }
     }
 
     private static void stampaRisultato(RispostaAssistenteAI r) {

@@ -32,6 +32,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import it.sepel.ai.search.GestoreConversazioneAI;
+import it.sepel.ai.search.RispostaConversazionaleAI;
+import it.sepel.ai.search.FonteContestoAI;
 
 @Service
 public class Manager {
@@ -75,7 +78,34 @@ public class Manager {
     @Autowired
     ApplicationMapper mapper;
 
+    @Autowired
+    private GestoreConversazioneAI gestoreConversazioneAI;
+
     private static final Logger log = LoggerFactory.getLogger(Manager.class);
+
+    private List<Contenuto> creaAllegatiAI(List<FonteContestoAI> fonti) {
+        Map<String, Contenuto> allegati = new LinkedHashMap<>();
+        for (FonteContestoAI fonte : fonti) {
+            if (allegati.containsKey(fonte.idDocumento())) {
+                continue;
+            }
+            Contenuto c = new Contenuto();
+            c.setId(fonte.idDocumento());
+            c.setIdContenuto(fonte.idContenuto());
+            c.setTitolo(fonte.titolo());
+            c.setTipoContenuto(typeAllegatoMap.getOrDefault(
+                    fonte.tipoContenuto(), fonte.tipoContenuto()));
+            String linkBase = linkAllegatoMap.get(fonte.tipoContenuto());
+            if (linkBase != null) {
+                c.setLink(linkBase + fonte.idContenuto());
+            }
+            if (fonte.data() != null && !fonte.data().isBlank()) {
+                c.setData(java.sql.Date.valueOf(fonte.data()));
+            }
+            allegati.put(fonte.idDocumento(), c);
+        }
+        return new ArrayList<>(allegati.values());
+    }
 
     public MultipartFile convertFileToMultipartFile(File file) throws IOException {
         FileInputStream input = new FileInputStream(file);
@@ -119,89 +149,75 @@ public class Manager {
     }
 
     public void processTutorQuery(ELSearch s, TutorChatSession cs) throws Exception {
-        String originalQuery = s.getSearchTerm();
-        TutorChatMessage newUserMessage = new TutorChatMessage(USER_ROLE, originalQuery);
-        QueryAnalysis analysis = openAIManager.analyzeQuery(cs, originalQuery);
-        QueryAnalysis.Type type = analysis.getType();
-        List<Contenuto> cc = new ArrayList<>();
-        List<Contenuto> newDocuments = new ArrayList<>();
-        List<TutorChatMessage> history = new ArrayList<>();
-        boolean newTopic = type == QueryAnalysis.Type.NEW_QUESTION;
-        log.info("========== PROCESS TUTOR QUERY ==========");
-        log.info("Domanda originale [{}]", originalQuery);
-        log.info("Tipo domanda [{}]", type);
-        log.info("Query ricerca [{}]", analysis.getSearchQuery());
-        if (type == QueryAnalysis.Type.NEW_QUESTION) {
-            log.info("NUOVA DOMANDA: ricerca indipendente");
-            s.setSearchTerm(analysis.getSearchQuery());
-            newDocuments = searchContenuti(s);
-            cc = newDocuments;
-        } else if (type == QueryAnalysis.Type.FOLLOW_UP) {
-            log.info("APPROFONDIMENTO: ricerca contestualizzata");
-            history = cs.getContextMessages();
-            List<Contenuto> previousDocuments = getContextDocuments(cs);
-            s.setSearchTerm(analysis.getSearchQuery());
-            newDocuments = searchContenuti(s);
-            cc = mergeContextDocuments(newDocuments, previousDocuments);
-            log.info("Documenti precedenti [{}]", previousDocuments.size());
-            log.info("Nuovi documenti [{}]", newDocuments.size());
-        } else if (type == QueryAnalysis.Type.CLARIFICATION) {
-            log.info("CHIARIMENTO: utilizzo contesto precedente senza nuova ricerca");
-            history = cs.getContextMessages();
-            cc = getContextDocuments(cs);
-        }
-        log.info("Messaggi di contesto [{}]", history.size());
-        log.info("Documenti complessivi [{}]", cc.size());
-        AIResponse r = openAIManager.processQuery(originalQuery, history, cc);
-        r.setChiarimento(newTopic ? "NO" : "SI");
-        TutorChatMessage response = new TutorChatMessage(SYSTEM_ROLE, r);
-        if (!newDocuments.isEmpty()) {
-            response.setContextDocuments(newDocuments);
-            response.setAttachments(new ArrayList<>(newDocuments.subList(0, Math.min(5, newDocuments.size()))));
-        }
-        if (newTopic) {
-            cs.setContextStartIndex(cs.getMessages().size());
-            cs.setCurrentTopic(originalQuery);
-        }
-        cs.addMessage(newUserMessage);
-        cs.addMessage(response);
         Subject currentUser = SecurityUtils.getSubject();
-        LoginResult lr = (LoginResult) currentUser.getPrincipal();
-        r.setCodice(lr.getCodice());
-        r.setIdAbbonato(lr.getIdAbbonato());
-        r.setPrompt(originalQuery);
-        r.setSessionId(cs.getId());
-        mapper.logRequest(r);
-        log.info("=========================================");
-    }
-
-    private List<Contenuto> getContextDocuments(TutorChatSession cs) {
-        Map<String, Contenuto> documents = new LinkedHashMap<>();
-        List<TutorChatMessage> messages = cs.getContextMessages();
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            TutorChatMessage m = messages.get(i);
-            if (m.getContextDocuments() == null) {
-                continue;
+        if (!(currentUser.getPrincipal() instanceof LoginResult lr)) {
+            throw new SecurityException("Utente non autenticato");
+        }
+        String originalQuery = s.getSearchTerm();
+        if (originalQuery == null || originalQuery.isBlank()) {
+            throw new IllegalArgumentException("Domanda non valida");
+        }
+        synchronized (cs) {
+            RispostaConversazionaleAI risultato
+                    = gestoreConversazioneAI.rispondi(originalQuery, cs);
+            if (risultato.risposta().testo() == null
+                    || risultato.risposta().testo().isBlank()) {
+                throw new IllegalStateException("Risposta AI vuota");
             }
-            for (Contenuto c : m.getContextDocuments()) {
-                String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
-                documents.putIfAbsent(key, c);
+            if (!risultato.risposta().citazioniNonValide().isEmpty()) {
+                throw new IllegalStateException("Citazioni AI non valide");
             }
+            boolean newTopic = risultato.tipoMessaggio()
+                    == QueryAnalysis.Type.NEW_QUESTION;
+            AIResponse r = new AIResponse();
+            r.setId(java.util.UUID.randomUUID().toString());
+            r.setResponse(risultato.risposta().testo());
+            r.setChiarimento(newTopic ? "NO" : "SI");
+            r.setCodice(lr.getCodice());
+            r.setIdAbbonato(lr.getIdAbbonato());
+            r.setPrompt(originalQuery);
+            r.setSessionId(cs.getId());
+            long promptTokens = risultato.analisi().tokenInput()
+                    + risultato.risposta().tokenInput();
+            long completionTokens = risultato.analisi().tokenOutput()
+                    + risultato.risposta().tokenOutput();
+            if (risultato.elaborazione() != null) {
+                promptTokens += risultato.elaborazione().reranking().tokenInput();
+                completionTokens += risultato.elaborazione().reranking().tokenOutput();
+            }
+            r.setPromptTokens(promptTokens);
+            r.setCompletionTokens(completionTokens);
+            r.setTotalTokens(promptTokens + completionTokens);
+            TutorChatMessage newUserMessage
+                    = new TutorChatMessage(USER_ROLE, originalQuery);
+            TutorChatMessage response
+                    = new TutorChatMessage(SYSTEM_ROLE, r);
+            response.setAttachments(
+                    creaAllegatiAI(risultato.risposta().fontiCitate()));
+            mapper.logRequest(r);
+            if (newTopic) {
+                cs.setContextStartIndex(cs.getMessages().size());
+                cs.setCurrentTopic(originalQuery);
+                cs.resetContestoAI();
+            }
+            cs.addMessage(newUserMessage);
+            cs.addMessage(response);
+            cs.setUltimoContestoAI(risultato.contesto());
+            cs.aggiungiFontiCitateAI(
+                    risultato.risposta().fontiCitate());
+            if (risultato.ricercaEseguita()
+                    && risultato.domandaAutonoma() != null
+                    && !risultato.domandaAutonoma().isBlank()) {
+                cs.setUltimaDomandaAutonoma(risultato.domandaAutonoma());
+            }
+            log.info("TUTOR AI | SESSIONE [{}] | TIPO [{}] | RICERCA [{}] | ALLEGATI [{}] | TOKEN [{}] | TEMPO [{} ms]",
+                    cs.getId(),
+                    risultato.tipoMessaggio(),
+                    risultato.ricercaEseguita(),
+                    response.getAttachments().size(),
+                    r.getTotalTokens(),
+                    risultato.tempoComplessivo());
         }
-        return new ArrayList<>(documents.values());
-    }
-
-    private List<Contenuto> mergeContextDocuments(List<Contenuto> newDocuments, List<Contenuto> previousDocuments) {
-        Map<String, Contenuto> documents = new LinkedHashMap<>();
-        for (Contenuto c : newDocuments) {
-            String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
-            documents.putIfAbsent(key, c);
-        }
-        for (Contenuto c : previousDocuments) {
-            String key = c.getTipoContenuto() + ":" + c.getIdContenuto();
-            documents.putIfAbsent(key, c);
-        }
-        return new ArrayList<>(documents.values());
     }
 
     public List<Double> generateEmbedding(String testo) throws Exception {

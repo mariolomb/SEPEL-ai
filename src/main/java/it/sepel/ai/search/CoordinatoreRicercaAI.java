@@ -41,6 +41,18 @@ public class CoordinatoreRicercaAI {
         long inizio = System.currentTimeMillis();
         AnalisiDomandaAI analisi = analizzatore.analizza(domanda);
         long tempoAnalisi = System.currentTimeMillis() - inizio;
+        return eseguiRicerca(analisi, tempoAnalisi);
+    }
+
+    public RisultatoRetrievalAI cerca(AnalisiDomandaAI analisi) throws Exception {
+        return eseguiRicerca(analisi, 0);
+    }
+
+    private RisultatoRetrievalAI eseguiRicerca(
+            AnalisiDomandaAI analisi,
+            long tempoAnalisi) throws Exception {
+        Objects.requireNonNull(analisi, "Analisi domanda assente");
+        long inizio = System.currentTimeMillis();
         long start = System.currentTimeMillis();
         RisultatoRetrievalAI consultazione = tentaConsultazionePuntuale(
                 analisi, start, tempoAnalisi);
@@ -80,7 +92,7 @@ public class CoordinatoreRicercaAI {
         int primaDeduplicazione = candidati.size();
         List<CandidatoRicercaAI> candidatiFinali = deduplica(candidati);
         long tempoDeduplicazione = System.currentTimeMillis() - start;
-        long tempoComplessivo = System.currentTimeMillis() - inizio;
+        long tempoComplessivo = tempoAnalisi + System.currentTimeMillis() - inizio;
         log.info("RETRIEVAL COMPLETATO | PRIMA DEDUPLICAZIONE [{}] | DOPO [{}] | TEMPO [{} ms]",
                 primaDeduplicazione, candidatiFinali.size(), tempoComplessivo);
         return new RisultatoRetrievalAI(
@@ -198,7 +210,7 @@ public class CoordinatoreRicercaAI {
         candidato.aggiungiRiferimento(riferimento);
         candidato.aggiungiArticolo(articolo);
         long tempoRiferimenti = System.currentTimeMillis() - startRiferimenti;
-        long tempoComplessivo = System.currentTimeMillis() - start;
+        long tempoComplessivo = tempoAnalisi + System.currentTimeMillis() - start;
         log.info("CONSULTAZIONE PUNTUALE | DOCUMENTO [{}] | ARTICOLO [{}] | TEMPO [{} ms]",
                 documento.getIdDocumento(),
                 riferimento.articolo(),

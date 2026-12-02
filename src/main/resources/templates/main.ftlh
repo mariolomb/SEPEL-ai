@@ -59,44 +59,30 @@
     }
 
     function addAttachments($messageDiv, documents) {
-        if (documents.length > 0) {
-            const $documentList = $("<ul>").addClass("document-list");
-            documents.forEach(doc => {
-                const data = new Date(doc.data);
-                //const datas = Application.formatDate(data);
-                //const $documentItem = $("<li>");
-
-                const $documentItem = $("<li>")
-                        .attr("title", doc.titolo) // Il titolo sarà il tooltip
-                        .addClass("tooltip-item");
-
-                const $documentLink = $("<a>")
-                        .attr("href", doc.link)
-                        .attr("target", "_blank")
-                        .attr("title", doc.titolo)
-                        .html(doc.tipoContenuto + " " + Application.formatDate(data) + "<br /><span class='light-text'> Punteggio " + doc.scores + "</span>");
-                $documentItem.append($documentLink);
-                $documentList.append($documentItem);
-            });
-            $messageDiv.append($documentList);
-            
-            $(".tooltip-item").tooltip({
-                trigger: "hover",
-                delay: { show: 0, hide: 0 },
-                animation: true
-            });
-
-            /* da eliminare
-            $(".tooltip-item").tooltip({
-                show: {effect: "fadeIn", delay: 0}, // Il tooltip appare immediatamente
-                hide: {effect: "fadeOut", delay: 0} // Nessun ritardo nella chiusura
-            }).on("mouseenter", function () {
-                $(this).tooltip("open"); // Forza l'apertura immediata del tooltip
-            }).on("mouseleave", function () {
-                $(this).tooltip("close"); // Forza la chiusura immediata del tooltip
-            });
-            */
+        if (!documents || documents.length === 0) {
+            return;
         }
+        const $documentList = $("<ul>").addClass("document-list");
+        documents.forEach(doc => {
+            const data = doc.data ? Application.formatDate(new Date(doc.data)) : "";
+            const $documentItem = $("<li>")
+                    .attr("title", doc.titolo)
+                    .addClass("tooltip-item");
+            const $documentLink = $("<a>")
+                    .attr("href", doc.link)
+                    .attr("target", "_blank")
+                    .attr("rel", "noopener noreferrer")
+                    .attr("title", doc.titolo)
+                    .text(doc.tipoContenuto + " " + data);
+            $documentItem.append($documentLink);
+            $documentList.append($documentItem);
+        });
+        $messageDiv.append($documentList);
+        $documentList.find(".tooltip-item").tooltip({
+            trigger: "hover",
+            delay: {show: 0, hide: 0},
+            animation: true
+        });
     }
     
     function deleteCronologia(id) {
