@@ -12,9 +12,9 @@ import org.springframework.data.elasticsearch.annotations.Document;
 public class Contenuto {
 
     @Id
-    private String id; 
+    private String id;
     private Integer idContenuto;
-    private String testo; 
+    private String testo;
     private String tipoContenuto;
     private String materia;
     private Date data;
@@ -32,7 +32,18 @@ public class Contenuto {
     private Date dataInserimento;
     private String esito;
 
+    @org.springframework.data.annotation.Transient
+    private List<String> codiciFonti;
+
     public Contenuto() {
+    }
+
+    public List<String> getCodiciFonti() {
+        return codiciFonti;
+    }
+
+    public void setCodiciFonti(List<String> codiciFonti) {
+        this.codiciFonti = codiciFonti;
     }
 
     public String getEsito() {
@@ -42,7 +53,7 @@ public class Contenuto {
     public void setEsito(String esito) {
         this.esito = esito;
     }
-    
+
     public String getEmbeddingString() {
         return embeddingString;
     }
@@ -90,7 +101,7 @@ public class Contenuto {
     public void setDataInserimento(Date dataInserimento) {
         this.dataInserimento = dataInserimento;
     }
-    
+
     public String getAutore() {
         return autore;
     }
@@ -98,7 +109,7 @@ public class Contenuto {
     public void setAutore(String autore) {
         this.autore = autore;
     }
-    
+
     public String getTitolo() {
         return titolo;
     }
@@ -106,7 +117,7 @@ public class Contenuto {
     public void setTitolo(String titolo) {
         this.titolo = titolo;
     }
-    
+
     public String getLink() {
         return link;
     }
@@ -209,4 +220,3 @@ public class Contenuto {
         return Objects.equals(this.id, other.id);
     }
 }
-

@@ -1,5 +1,4 @@
 package it.sepel.ai.search.portale;
-
 import it.sepel.ai.indexing.domain.DocumentoAI;
 import it.sepel.ai.search.*;
 import java.util.ArrayList;
@@ -10,16 +9,13 @@ import java.util.Map;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 public class RicercaPortaleAI {
-
     private static final Logger log = LoggerFactory.getLogger(RicercaPortaleAI.class);
     private static final int MAX_RISULTATI_PER_TIPO = 300;
     private final GeneratoreEmbeddingDomandaAI generatoreEmbedding;
     private final MotoreRicercaAI motoreRicerca;
     private final CaricatoreMetadatiAI caricatoreMetadati;
     private final CacheRicercaPortaleAI cache;
-
     public RicercaPortaleAI(
             GeneratoreEmbeddingDomandaAI generatoreEmbedding,
             MotoreRicercaAI motoreRicerca,
@@ -30,11 +26,9 @@ public class RicercaPortaleAI {
         this.caricatoreMetadati = caricatoreMetadati;
         this.cache = cache;
     }
-
     public RisultatoRicercaPortaleAI cerca(RichiestaRicercaPortaleAI richiesta) throws Exception {
         return cerca(richiesta, "TEST_LOCALE");
     }
-
     public RisultatoRicercaPortaleAI cerca(
             RichiestaRicercaPortaleAI richiesta,
             String ambitoAccesso) throws Exception {
@@ -84,7 +78,6 @@ public class RicercaPortaleAI {
                 ricerca.conteggi(), List.copyOf(records),
                 ricerca.risultatiLimitati(), tempo);
     }
-
     private CacheRicercaPortaleAI.Ricerca eseguiRicerca(
             String term, String queryType) throws Exception {
         List<Float> embedding = "TEXT".equals(queryType)
@@ -95,7 +88,8 @@ public class RicercaPortaleAI {
         boolean risultatiLimitati = false;
         for (ConfigurazioneRicercaTipo base : ConfigurazioneRicercaAI.TIPOLOGIE) {
             ConfigurazioneRicercaTipo configurazione
-                    = base.conMaxRisultati(MAX_RISULTATI_PER_TIPO);
+                    = base.conMaxRisultati(MAX_RISULTATI_PER_TIPO)
+                            .conCriteriPortale(sogliaSemantica(base.tipoContenuto()));
             List<RisultatoRicercaAI> rr = switch (queryType) {
                 case "TEXT" ->
                     motoreRicerca.ricercaTestuale(
@@ -134,7 +128,14 @@ public class RicercaPortaleAI {
                 Map.copyOf(conteggi),
                 risultatiLimitati);
     }
-
+    private double sogliaSemantica(String tipoContenuto) {
+        return switch (tipoContenuto) {
+            case "NORMATIVA", "PRASSI", "CORSO", "MODULO_GEMO" -> 0.50;
+            case "GIURISPRUDENZA", "ARTICOLO_RIVISTA", "ARTICOLO_FOCUS" -> 0.55;
+            case "QUESITO" -> 0.60;
+            default -> throw new IllegalArgumentException("Tipo contenuto non valido");
+        };
+    }
     private List<DocumentoRicercaPortaleAI> caricaPagina(
             List<CacheRicercaPortaleAI.Documento> pagina) throws Exception {
         if (pagina.isEmpty()) {
@@ -165,13 +166,11 @@ public class RicercaPortaleAI {
         }
         return records;
     }
-
     private String normalizza(String valore, String defaultValue) {
         return valore == null || valore.isBlank()
                 ? defaultValue
                 : valore.strip().toUpperCase(Locale.ROOT);
     }
-
     private void validaRichiesta(RichiestaRicercaPortaleAI r) {
         if (r == null || r.term() == null || r.term().isBlank()) {
             throw new IllegalArgumentException("Termine di ricerca mancante");

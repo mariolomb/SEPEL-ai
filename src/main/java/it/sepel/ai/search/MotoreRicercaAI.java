@@ -1,5 +1,4 @@
 package it.sepel.ai.search;
-
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
@@ -15,12 +14,9 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 public class MotoreRicercaAI {
-
     private static final Logger log = LoggerFactory.getLogger(MotoreRicercaAI.class);
     private final ElasticsearchClient client;
-
     private static final String SCRIPT_TEMPORALE = """
     double temporale = params.fattoreDataAssente;
     if (doc['data'].size() != 0) {
@@ -35,14 +31,21 @@ public class MotoreRicercaAI {
     """ + SCRIPT_TEMPORALE + """
     return semantica * fattore;
     """;
+    private static final String SCRIPT_SCORE_PORTALE = """
+    double coseno = cosineSimilarity(params.queryVector, 'embedding');
+    if (coseno < params.similaritaMinima) {
+        return 0.0;
+    }
+    double semantica = (coseno + 1.0) / 2.0;
+    """ + SCRIPT_TEMPORALE + """
+    return semantica * fattore;
+    """;
     private static final String SCRIPT_BM25 = SCRIPT_TEMPORALE + """
     return _score * fattore;
     """;
-
     public MotoreRicercaAI(ElasticsearchClient client) {
         this.client = client;
     }
-
     public List<RisultatoRicercaAI> ricercaVettoriale(
             List<Float> embedding,
             ConfigurazioneRicercaTipo configurazione,
@@ -62,11 +65,14 @@ public class MotoreRicercaAI {
                 .value(ConfigurazioneChunking.MODELLO_EMBEDDING))));
         aggiungiFiltro(filtri, "idMaterie", idMaterie);
         aggiungiFiltro(filtri, "idArgomenti", idArgomenti);
-
         Query queryBase = Query.of(q -> q.scriptScore(ss -> ss
                 .query(f -> f.bool(b -> b.filter(filtri)))
                 .script(sc -> sc.inline(i -> i
-                        .source(SCRIPT_SCORE)
+                        .source(configurazione.similaritaMinima() == null
+                                ? SCRIPT_SCORE : SCRIPT_SCORE_PORTALE)
+                        .params(configurazione.similaritaMinima() == null
+                                ? Map.of() : Map.of("similaritaMinima",
+                                        JsonData.of(configurazione.similaritaMinima())))
                         .params("queryVector", JsonData.of(embedding))
                         .params("now", JsonData.of(System.currentTimeMillis()))
                         .params("pesoTemporale", JsonData.of(configurazione.pesoTemporale()))
@@ -77,6 +83,7 @@ public class MotoreRicercaAI {
         SearchResponse<DocumentoChunk> response = client.search(s -> s
                 .index(IndexManagerAI.INDICE_CHUNKS)
                 .size(configurazione.maxRisultati())
+                .minScore(configurazione.similaritaMinima() == null ? null : 0.000000001)
                 .query(queryFinale)
                 .collapse(c -> c.field("idDocumento"))
                 .source(src -> src.filter(f -> f.includes(
@@ -101,7 +108,6 @@ public class MotoreRicercaAI {
                         "idArgomenti",
                         "idOggetti"))),
                 DocumentoChunk.class);
-
         if (response.timedOut() || response.shards().failed().intValue() > 0) {
             throw new IllegalStateException("Ricerca Elasticsearch incompleta");
         }
@@ -120,7 +126,6 @@ public class MotoreRicercaAI {
                 configurazione.tipoContenuto(), risultati.size(), response.took());
         return risultati;
     }
-
     private void aggiungiFiltro(List<Query> filtri, String campo, List<Integer> valori) {
         if (valori == null || valori.isEmpty()) {
             return;
@@ -132,7 +137,6 @@ public class MotoreRicercaAI {
                 .field(campo)
                 .terms(v -> v.value(fieldValues)))));
     }
-
     public Map<String, List<RisultatoRicercaAI>> ricercaTutteTipologie(
             List<Float> embedding,
             List<Integer> idMaterie,
@@ -144,7 +148,6 @@ public class MotoreRicercaAI {
         }
         return risultati;
     }
-
     public List<RisultatoRicercaAI> ricercaTestuale(
             String domanda,
             ConfigurazioneRicercaTipo configurazione,
@@ -165,7 +168,7 @@ public class MotoreRicercaAI {
                 .should(sh -> sh.multiMatch(m -> m
                         .query(domanda)
                         .fields("titolo^2", "titoloParte^2", "testoChunk")
-                        .minimumShouldMatch("40%")))
+                        .minimumShouldMatch(configurazione.corrispondenzaTestuale())))
                 .should(sh -> sh.matchPhrase(m -> m
                         .field("titolo")
                         .query(domanda)
@@ -227,7 +230,6 @@ public class MotoreRicercaAI {
                 configurazione.tipoContenuto(), risultati.size(), response.took());
         return risultati;
     }
-
     public List<RisultatoRicercaAI> ricercaIbrida(
             String domanda,
             List<Float> embedding,
@@ -250,7 +252,6 @@ public class MotoreRicercaAI {
                 testuali.size(), risultati.size());
         return risultati;
     }
-
     public Map<String, List<RisultatoRicercaAI>> ricercaIbridaTutteTipologie(
             String domanda,
             List<Float> embedding,
@@ -265,7 +266,6 @@ public class MotoreRicercaAI {
         }
         return risultati;
     }
-
     public Map<String, List<RisultatoRicercaAI>> ricercaIbridaTutteTipologie(
             String domanda,
             List<Float> embedding,
@@ -274,7 +274,6 @@ public class MotoreRicercaAI {
         return ricercaIbridaTutteTipologie(domanda, embedding,
                 idMaterie, idArgomenti, List.of());
     }
-
     public List<RisultatoRicercaAI> ricercaVettoriale(
             List<Float> embedding,
             ConfigurazioneRicercaTipo configurazione,
@@ -283,7 +282,6 @@ public class MotoreRicercaAI {
         return ricercaVettoriale(embedding, configurazione,
                 idMaterie, idArgomenti, List.of());
     }
-
     public List<RisultatoRicercaAI> ricercaTestuale(
             String domanda,
             ConfigurazioneRicercaTipo configurazione,
@@ -292,7 +290,6 @@ public class MotoreRicercaAI {
         return ricercaTestuale(domanda, configurazione,
                 idMaterie, idArgomenti, List.of());
     }
-
     public List<RisultatoRicercaAI> ricercaIbrida(
             String domanda,
             List<Float> embedding,

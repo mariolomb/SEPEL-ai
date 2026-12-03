@@ -29,4 +29,7 @@ public interface ApplicationMapper {
     void deleteCronologia(String codiceAbbonato);
     List<ClassificazioneAI> loadTassonomiaAI();
     List<MetadatiGiuridiciAI> loadMetadatiGiuridiciAI();
+    MetadatiGiuridiciAI loadMetadatiGiuridiciDocumentoAI(
+        @Param("idContenuto") Integer idContenuto,
+        @Param("tipoContenuto") String tipoContenuto);
 }

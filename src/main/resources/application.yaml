@@ -42,10 +42,14 @@ server:
 
 mybatis:
   mapper-locations: classpath:maps/*.xml
-  
+
 sepel:
-  indexing:
-    legacy:
-      enabled: false
-  ricerca:
-    api-key: "fd9e6f0c211a4778b42b24a44a7ab9d85e554bb44d6a51ce95816f49daf6acb1"
+    indexing:
+        legacy:
+            enabled: false
+        incremental:
+            enabled: true
+            delay-ms: 30000
+            initial-delay-ms: 10000
+    ricerca:
+        api-key: "fd9e6f0c211a4778b42b24a44a7ab9d85e554bb44d6a51ce95816f49daf6acb1"

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="it.sepel.ai.mapper.CodaIndicizzazioneAIMapper">
+    <select id="caricaRichieste" resultType="it.sepel.ai.indexing.domain.RichiestaIndicizzazioneAI">
+        SELECT
+            id_documento AS idDocumento,
+            id_contenuto AS idContenuto,
+            tipo_contenuto AS tipoContenuto,
+            operazione,
+            documento_json AS documentoJson,
+            versione,
+            tentativi
+        FROM `SEPEL-ai`.coda_indicizzazione_ai
+        WHERE stato = 'PENDING'
+        AND (
+            prossimo_tentativo IS NULL
+            OR prossimo_tentativo &lt;= NOW(6)
+        )
+        ORDER BY data_richiesta, id_documento
+        LIMIT #{limite}
+    </select>
+    <update id="prendiInCarico">
+        UPDATE `SEPEL-ai`.coda_indicizzazione_ai
+        SET stato = 'PROCESSING',
+            token_elaborazione = #{token},
+            data_elaborazione = NOW(6),
+            tentativi = tentativi + 1
+        WHERE id_documento = #{idDocumento}
+        AND versione = #{versione}
+        AND stato = 'PENDING'
+        AND (
+            prossimo_tentativo IS NULL
+            OR prossimo_tentativo &lt;= NOW(6)
+        )
+    </update>
+    <update id="completa">
+        UPDATE `SEPEL-ai`.coda_indicizzazione_ai
+        SET stato = IF(versione = #{versione}, 'DONE', 'PENDING'),
+            data_completamento = IF(versione = #{versione}, NOW(6), NULL),
+            documento_json = IF(versione = #{versione}, NULL, documento_json),
+            ultimo_errore = NULL,
+            prossimo_tentativo = NULL,
+            token_elaborazione = NULL,
+            data_elaborazione = NULL
+        WHERE id_documento = #{idDocumento}
+        AND token_elaborazione = #{token}
+        AND stato = 'PROCESSING'
+    </update>
+    <update id="registraErrore">
+        UPDATE `SEPEL-ai`.coda_indicizzazione_ai
+        SET stato = CASE
+                WHEN versione != #{versione} THEN 'PENDING'
+                WHEN tentativi &gt;= #{maxTentativi} THEN 'ERROR'
+                ELSE 'PENDING'
+            END,
+            ultimo_errore = IF(versione = #{versione}, #{errore}, NULL),
+            prossimo_tentativo = CASE
+                WHEN versione != #{versione} THEN NULL
+                WHEN tentativi &gt;= #{maxTentativi} THEN NULL
+                ELSE TIMESTAMPADD(SECOND, #{ritardoSecondi}, NOW(6))
+            END,
+            token_elaborazione = NULL,
+            data_elaborazione = NULL
+        WHERE id_documento = #{idDocumento}
+        AND token_elaborazione = #{token}
+        AND stato = 'PROCESSING'
+    </update>
+    <update id="recuperaInterrotte">
+        UPDATE `SEPEL-ai`.coda_indicizzazione_ai
+        SET stato = 'PENDING',
+            token_elaborazione = NULL,
+            data_elaborazione = NULL,
+            prossimo_tentativo = NULL,
+            ultimo_errore = 'Elaborazione precedente interrotta'
+        WHERE stato = 'PROCESSING'
+    </update>
+</mapper>

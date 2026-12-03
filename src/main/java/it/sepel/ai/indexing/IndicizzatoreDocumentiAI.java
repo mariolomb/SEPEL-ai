@@ -19,6 +19,10 @@ public class IndicizzatoreDocumentiAI {
     private final ElasticsearchClient client;
     private final ImportatoreDocumentiAI importatore;
 
+    public IndicizzatoreDocumentiAI(ElasticsearchClient client) {
+        this(client, null);
+    }
+
     public IndicizzatoreDocumentiAI(ElasticsearchClient client, ImportatoreDocumentiAI importatore) {
         this.client = client;
         this.importatore = importatore;

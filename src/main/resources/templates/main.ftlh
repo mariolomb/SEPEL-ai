@@ -1,3 +1,24 @@
+<style>
+    .citazione-ai {
+        display: inline-block;
+        font-size: 0.85em;
+        font-weight: 600;
+        color: #1769aa;
+        text-decoration: none;
+        background-color: #edf4fb;
+        border-radius: 4px;
+        padding: 0 4px;
+        margin: 0 2px;
+    }
+    .citazione-ai:hover {
+        background-color: #d7e8f8;
+        text-decoration: none;
+    }
+    .testo-risposta-ai {
+        white-space: pre-wrap;
+    }
+</style>
+
 <script type="module">
 
     import Application from '../../js/application.js';
@@ -21,26 +42,6 @@
         return $messageDiv;
     }
 
-    function addTutorMessage($messageElement, msg, index, lastTutorIndex, isRequest) {
-        $messageElement.append(
-                $("<img>")
-                .attr("src", "/images/tutor.png")
-                .attr("alt", Application.CONSTANTS.SYSTEM_ROLE)
-                );
-        const $messageDiv = $("<div>").addClass("message-content");
-        if (index === lastTutorIndex && isRequest) {
-            Application.typeMessage(msg.text, $messageDiv).then(() => {
-                addAttachments($messageDiv, msg.attachments);
-                addRatingStars($messageDiv, msg.id);
-                addClausola($messageDiv, msg.id);
-            });
-        } else {
-            $messageDiv.text(msg.text);
-            addAttachments($messageDiv, msg.attachments);
-        }
-        $messageElement.append($messageDiv);
-    }
-    
     function addRatingStars($messageDiv, id) {
         const ratingHtml = '<div class="rating-container"><p class="rating-label">Valuta la risposta:</p><div class="rating"><span class="star" data-value="1">★</span><span class="star" data-value="2">★</span><span class="star" data-value="3">★</span><span class="star" data-value="4">★</span><span class="star" data-value="5">★</span>';
         $messageDiv.append(ratingHtml);
@@ -58,6 +59,109 @@
         $messageDiv.append(clausolaHtml);
     }
 
+   function preparaCitazioni(msg) {
+    const documents = msg.attachments || [];
+    const codici = new Map();
+    const numeri = new Map();
+    const fonti = [];
+    documents.forEach(doc => {
+        (doc.codiciFonti || []).forEach(codice => {
+            codici.set(codice, doc);
+        });
+    });
+    const testo = (msg.text || "").replace(/\[(F\d+)\]/g, (match, codice) => {
+        const doc = codici.get(codice);
+        if (!doc) {
+            return match;
+        }
+        if (!numeri.has(doc.id)) {
+            const numero = fonti.length + 1;
+            numeri.set(doc.id, numero);
+            fonti.push({...doc, numeroCitazione: numero});
+        }
+        return "[" + numeri.get(doc.id) + "]";
+    });
+    documents.forEach(doc => {
+        if (!numeri.has(doc.id)) {
+            fonti.push(doc);
+        }
+    });
+    return {testo, fonti};
+    }
+    
+    function collegaCitazioni($testo, fonti) {
+        const riferimenti = new Map();
+        fonti.forEach(doc => {
+            if (doc.numeroCitazione && doc.link) {
+                riferimenti.set(String(doc.numeroCitazione), doc);
+            }
+        });
+        const walker = document.createTreeWalker(
+                $testo[0], NodeFilter.SHOW_TEXT);
+        const nodi = [];
+        while (walker.nextNode()) {
+            const nodo = walker.currentNode;
+            if (!nodo.parentElement.closest("a, pre, code, script, style")) {
+                nodi.push(nodo);
+            }
+        }
+        nodi.forEach(nodo => {
+            const testo = nodo.nodeValue;
+            const regex = /\[(\d+)\]/g;
+            const fragment = document.createDocumentFragment();
+            let posizione = 0;
+            let match;
+            while ((match = regex.exec(testo)) !== null) {
+                const doc = riferimenti.get(match[1]);
+                if (!doc) {
+                    continue;
+                }
+                fragment.appendChild(document.createTextNode(
+                        testo.slice(posizione, match.index)));
+                const link = document.createElement("a");
+                link.href = doc.link;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.className = "citazione-ai";
+                link.title = doc.titolo || "";
+                link.textContent = match[0];
+                fragment.appendChild(link);
+                posizione = regex.lastIndex;
+            }
+            if (posizione > 0) {
+                fragment.appendChild(document.createTextNode(
+                        testo.slice(posizione)));
+                nodo.parentNode.replaceChild(fragment, nodo);
+            }
+        });
+    }
+    
+    function addTutorMessage($messageElement, msg, index, lastTutorIndex, isRequest) {
+        $messageElement.append(
+                $("<img>")
+                .attr("src", "/images/tutor.png")
+                .attr("alt", Application.CONSTANTS.SYSTEM_ROLE)
+        );
+        const $messageDiv = $("<div>").addClass("message-content");
+        const $testo = $("<div>").addClass("testo-risposta-ai");
+        const citazioni = preparaCitazioni(msg);
+        $messageDiv.append($testo);
+        $messageElement.append($messageDiv);
+        if (index === lastTutorIndex && isRequest) {
+            Application.typeMessage(citazioni.testo, $testo).then(() => {
+                collegaCitazioni($testo, citazioni.fonti);
+                addAttachments($messageDiv, citazioni.fonti);
+                addRatingStars($messageDiv, msg.id);
+                addClausola($messageDiv, msg.id);
+                scrollToBottom();
+            });
+        } else {
+            $testo.text(citazioni.testo);
+            collegaCitazioni($testo, citazioni.fonti);
+            addAttachments($messageDiv, citazioni.fonti);
+        }
+    }
+    
     function addAttachments($messageDiv, documents) {
         if (!documents || documents.length === 0) {
             return;
@@ -65,16 +169,23 @@
         const $documentList = $("<ul>").addClass("document-list");
         documents.forEach(doc => {
             const data = doc.data ? Application.formatDate(new Date(doc.data)) : "";
+            const prefisso = doc.numeroCitazione
+                    ? "[" + doc.numeroCitazione + "] " : "";
             const $documentItem = $("<li>")
                     .attr("title", doc.titolo)
                     .addClass("tooltip-item");
-            const $documentLink = $("<a>")
-                    .attr("href", doc.link)
-                    .attr("target", "_blank")
-                    .attr("rel", "noopener noreferrer")
-                    .attr("title", doc.titolo)
-                    .text(doc.tipoContenuto + " " + data);
-            $documentItem.append($documentLink);
+            const descrizione = prefisso + doc.tipoContenuto + " " + data;
+            if (doc.link) {
+                const $documentLink = $("<a>")
+                        .attr("href", doc.link)
+                        .attr("target", "_blank")
+                        .attr("rel", "noopener noreferrer")
+                        .attr("title", doc.titolo)
+                        .text(descrizione);
+                $documentItem.append($documentLink);
+            } else {
+                $documentItem.text(descrizione);
+            }
             $documentList.append($documentItem);
         });
         $messageDiv.append($documentList);

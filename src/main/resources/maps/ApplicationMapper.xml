@@ -194,7 +194,7 @@
         ORDER BY m.id_materie, a.id_argomenti, o.id_oggetti
     </select>
     
-    <select id="loadMetadatiGiuridiciAI" resultType="it.sepel.ai.indexing.domain.MetadatiGiuridiciAI">
+    <sql id="queryMetadatiGiuridiciAI">
         SELECT
             CONCAT('NORMATIVA:',n.id_normativa) AS idDocumento,
             n.id_normativa AS idContenuto,
@@ -295,7 +295,19 @@
             WHERE a.id_contenuto = p.id_prassi
             AND a.tipo_contenuto = 'PRASSI'
         )
-        ORDER BY tipoContenuto,idContenuto
-    </select>
+        </sql>
+        <select id="loadMetadatiGiuridiciAI" resultType="it.sepel.ai.indexing.domain.MetadatiGiuridiciAI">
+            <include refid="queryMetadatiGiuridiciAI"/>
+            ORDER BY tipoContenuto,idContenuto
+        </select>
+
+        <select id="loadMetadatiGiuridiciDocumentoAI" resultType="it.sepel.ai.indexing.domain.MetadatiGiuridiciAI">
+            SELECT m.*
+            FROM (
+                <include refid="queryMetadatiGiuridiciAI"/>
+            ) m
+            WHERE m.idContenuto = #{idContenuto}
+            AND m.tipoContenuto = #{tipoContenuto}
+        </select>
     
 </mapper>

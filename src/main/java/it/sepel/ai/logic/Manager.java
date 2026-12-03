@@ -86,23 +86,27 @@ public class Manager {
     private List<Contenuto> creaAllegatiAI(List<FonteContestoAI> fonti) {
         Map<String, Contenuto> allegati = new LinkedHashMap<>();
         for (FonteContestoAI fonte : fonti) {
-            if (allegati.containsKey(fonte.idDocumento())) {
-                continue;
+            Contenuto c = allegati.get(fonte.idDocumento());
+            if (c == null) {
+                c = new Contenuto();
+                c.setId(fonte.idDocumento());
+                c.setIdContenuto(fonte.idContenuto());
+                c.setTitolo(fonte.titolo());
+                c.setTipoContenuto(typeAllegatoMap.getOrDefault(
+                        fonte.tipoContenuto(), fonte.tipoContenuto()));
+                c.setCodiciFonti(new ArrayList<>());
+                String linkBase = linkAllegatoMap.get(fonte.tipoContenuto());
+                if (linkBase != null) {
+                    c.setLink(linkBase + fonte.idContenuto());
+                }
+                if (fonte.data() != null && !fonte.data().isBlank()) {
+                    c.setData(java.sql.Date.valueOf(fonte.data()));
+                }
+                allegati.put(fonte.idDocumento(), c);
             }
-            Contenuto c = new Contenuto();
-            c.setId(fonte.idDocumento());
-            c.setIdContenuto(fonte.idContenuto());
-            c.setTitolo(fonte.titolo());
-            c.setTipoContenuto(typeAllegatoMap.getOrDefault(
-                    fonte.tipoContenuto(), fonte.tipoContenuto()));
-            String linkBase = linkAllegatoMap.get(fonte.tipoContenuto());
-            if (linkBase != null) {
-                c.setLink(linkBase + fonte.idContenuto());
+            if (fonte.codice() != null && !c.getCodiciFonti().contains(fonte.codice())) {
+                c.getCodiciFonti().add(fonte.codice());
             }
-            if (fonte.data() != null && !fonte.data().isBlank()) {
-                c.setData(java.sql.Date.valueOf(fonte.data()));
-            }
-            allegati.put(fonte.idDocumento(), c);
         }
         return new ArrayList<>(allegati.values());
     }

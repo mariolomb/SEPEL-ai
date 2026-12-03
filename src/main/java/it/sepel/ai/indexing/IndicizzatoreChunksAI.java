@@ -22,6 +22,10 @@ public class IndicizzatoreChunksAI {
     private final ArchivioEmbeddingAI archivio;
     private final ChunkerAI chunker;
 
+    public IndicizzatoreChunksAI(ElasticsearchClient client) {
+        this(client, null, null, null);
+    }
+
     public IndicizzatoreChunksAI(ElasticsearchClient client, ImportatoreDocumentiAI importatore, ArchivioEmbeddingAI archivio, ChunkerAI chunker) {
         this.client = client;
         this.importatore = importatore;
