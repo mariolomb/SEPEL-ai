@@ -51,7 +51,7 @@
 </script>
 <div class="sidebar-container">
     <div class="sidebar-header">
-        <h1>Funzioni admin</h1>
+        <h1><i class="fas fa-cogs" aria-hidden="true"></i> Amministrazione</h1>
     </div>
 
     <!-- Corpo della sidebar -->

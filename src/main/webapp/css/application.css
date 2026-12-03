@@ -386,51 +386,6 @@ footer {
     }
 }
 
-.filter-icon {
-    font-size: 30px;
-    color: #007bff; /* Colore blu */
-    padding: 8px;
-    border-radius: 5px;
-    transition: background-color 0.3s ease;
-}
-
-.filter-icon:hover {
-    background-color: #e0e0e0;
-}
-
-.filter-menu {
-    display: none;
-    position: absolute;
-    background: white;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-    min-width: 150px;
-    z-index: 1000; /* Assicura che il menu sia sopra gli altri elementi */
-}
-
-.filter-option {
-    padding: 8px 12px;
-    cursor: pointer;
-    transition: background-color 0.3s ease, text-decoration 0.3s ease;
-}
-
-.filter-option:hover {
-    background-color: #f0f0f0;
-}
-
-.filter-option.selected {
-    background-color: #d1e7fd; /* Colore azzurro chiaro */
-    font-weight: bold;
-    border-left: 4px solid #007bff; /* Bordo blu per evidenziare la selezione */
-}
-
-.filter-option.deselected {
-    background-color: #f4f4f4; /* Ritorna al colore di default */
-    text-decoration: line-through;
-    color: #999; /* Colore più spento */
-}
-
 .testo-istruzioni {
     padding-bottom: 10px;
     font-size: 14px;
@@ -464,3 +419,61 @@ footer {
     margin: 10px 0; /* Spazio esterno */
     color: #333; /* Testo scuro per contrasto */
 }
+
+/* Tutor AI 2.0 — livello grafico, senza nuove dipendenze */
+:root{--tutor-navy:#16365c;--tutor-blue:#245b91;--tutor-ink:#243447;--tutor-muted:#536980;--tutor-line:#dce4ed;--tutor-bg:#eef3f8;--tutor-white:#fff}
+html,body{background:var(--tutor-bg);color:var(--tutor-ink);height:100%;min-height:100%;font-family:"Source Sans Pro",sans-serif}
+.page-container{min-height:0;min-width:0}
+.content-container{gap:16px;padding:20px;align-items:stretch;min-height:0;width:100%;max-width:1800px;margin:0 auto}
+.chronology-container,.sidebar-container,.chat-container{height:auto;min-height:0;margin:0;border:1px solid var(--tutor-line);border-radius:16px;box-shadow:0 6px 24px #16365c0b}
+.chronology-container{flex:0 0 250px;width:250px;display:flex;flex-direction:column;background:var(--tutor-navy);border-color:var(--tutor-navy);color:#fff}
+.sidebar-container{flex:0 0 280px;width:280px;background:#fff}
+.chat-container{flex:1 1 0;min-width:0;max-width:1200px;background:#fff}
+.sidebar-header,.sidebar-header-cronologia,.chat-header{min-height:78px;padding:16px 20px;gap:12px;border-bottom:1px solid var(--tutor-line)}
+.sidebar-header-cronologia{background:transparent;border-color:#ffffff25;padding:16px}
+.sidebar-header-cronologia h1,.sidebar-header h1{font-size:19px;font-weight:600;display:flex;align-items:center;gap:9px}
+.sidebar-header-cronologia h1{color:#fff}.sidebar-header h1{color:var(--tutor-navy)}
+.sidebar-header h1 i{color:var(--tutor-blue);font-size:17px}
+#deleteCronologia-button{background:#ffffff12;border:1px solid #ffffff30;color:#e5edf8;width:34px;height:34px;border-radius:8px;padding:0}
+#deleteCronologia-button i{font-size:14px}#deleteCronologia-button:hover{background:#ffffff30}
+#cronologia{flex:1;min-height:0;max-height:none;padding:10px;overflow-y:auto;scrollbar-color:#66809e transparent}
+.cronologia-item{background:transparent;color:#e0eaf6;border:0;border-radius:8px;padding:12px 10px;margin-bottom:4px;cursor:pointer;align-items:flex-start}
+.cronologia-item:hover{background:#ffffff18}.cronologia-icon{color:#a7c7e9;font-size:13px;margin-top:4px}.cronologia-text{font-size:14px;line-height:1.4;overflow-wrap:anywhere}.cronologia-link{color:inherit}
+.chat-header{background:var(--tutor-navy);color:white;flex-wrap:wrap;border-bottom:0}
+.tutor-brand{display:flex;align-items:center;gap:12px;min-width:0}.tutor-brand-icon{width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff40;border-radius:12px;background:#ffffff12;font-size:21px;flex-shrink:0}
+.tutor-eyebrow{font-size:10px;letter-spacing:1.1px;font-weight:600;color:#c4d8ee;line-height:1.5}.chat-header h1{font-size:27px;font-weight:600;line-height:1.1;color:#fff;display:flex;align-items:center;gap:10px}
+.tutor-version{font-size:12px;letter-spacing:.5px;background:#d9ebff;color:#16365c;padding:4px 8px;border-radius:6px;font-weight:600}
+.chat-button-container{gap:8px;flex-wrap:wrap}.chat-header .btn{border-color:#ffffff55;color:white;border-radius:8px;padding:8px 12px;font-size:14px}.chat-header .btn:hover{background:#ffffff20;border-color:#fff}.chat-header #resetchat-button{background:white;color:var(--tutor-navy);border-color:white}.chat-header #resetchat-button:hover{background:#dfedfc}
+.chat-body{background:#f7f9fc;padding:26px clamp(16px,3vw,38px);min-height:0;scrollbar-color:#c3d0de transparent}
+#chat-messages:empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:12px}
+#chat-messages:empty::before{content:"La competenza SEPEL, al tuo fianco.";font-size:clamp(23px,2.4vw,36px);font-weight:600;color:var(--tutor-navy);max-width:580px;line-height:1.2}
+#chat-messages:empty::after{content:"Il tuo assistente AI per i servizi demografici. Consulta normativa, giurisprudenza, prassi e quesiti specialistici attraverso una conversazione.";font-size:17px;line-height:1.55;color:var(--tutor-muted);max-width:470px}
+.message{gap:12px;margin:0 0 24px;min-width:0}.message img{width:36px;height:36px;flex-shrink:0;box-shadow:0 0 0 3px #e6edf5;background:white}.message-content{min-width:0;max-width:calc(100% - 48px);background:#fff;border:1px solid var(--tutor-line);border-radius:4px 14px 14px 14px;padding:18px 22px;color:var(--tutor-ink);font-size:16px;line-height:1.65;overflow-wrap:anywhere;box-shadow:0 3px 12px #16365c06}
+.message.user{justify-content:flex-end}.message.user .message-content{background:#e5effb;color:#173b63;border-color:#cbdff5;border-radius:14px 4px 14px 14px;max-width: min(85%,calc(100% - 48px))}.message.user img{order:1}
+.message.tutor .message-content{flex:1}.message.tutor .message-content::before{content:"SEPEL TUTOR AI";display:block;font-size:11px;letter-spacing:1.2px;font-weight:600;color:var(--tutor-blue);margin-bottom:10px;white-space:normal}
+.testo-risposta-ai{line-height:1.7}.message-content pre{white-space:pre-wrap;overflow-wrap:anywhere}.message-content a.citazione-ai{background:#e5effb;color:#184d83;border:1px solid #cbdff5;border-radius:5px;padding:0 5px}.message-content a.citazione-ai:hover{background:#d2e4fa}
+.document-list{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--tutor-line);padding:12px 0 0;margin-top:20px;white-space:normal}.document-list::before{content:"FONTI DOCUMENTALI";flex:0 0 100%;font-size:11px;letter-spacing:1px;font-weight:600;color:var(--tutor-muted);margin-bottom:3px}.document-list li{background:#f0f5fb;border:1px solid #d5e2f0;box-shadow:none;border-radius:7px;padding:8px 10px;font-size:13px;overflow-wrap:anywhere;max-width:100%}.document-list li a{color:#245b91;font-weight:600}.document-list li:hover{background:#e2edfa}.document-list li a:hover{color:#16365c;text-decoration:underline}
+.chat-footer{padding:16px 20px;background:#fff;border-top:1px solid var(--tutor-line);gap:12px}.chat-input.form-control{border:1px solid #c7d5e5;border-radius:12px;padding:12px 14px;background:#f8fafc;color:var(--tutor-ink);font-size:16px;line-height:1.5;min-width:0}.chat-input::placeholder{color:#62778d}.chat-input:focus{background:#fff;border-color:#3985cf;box-shadow:0 0 0 3px #3985cf20}.send-btn{background:var(--tutor-blue);border-radius:12px;width:48px;height:48px;padding:0}.send-btn:hover{background:var(--tutor-navy)}
+
+.sidebar-body{padding:20px;background:#fff;color:var(--tutor-ink);min-height:0}.testo-istruzioni{font-size:14px;line-height:1.55;padding:0 0 14px;margin:0 0 12px;border-bottom:1px solid #e8eef5}.testo-istruzioni b{color:var(--tutor-navy)}.testo-istruzioni:first-child{font-size:16px;font-weight:600;color:var(--tutor-navy)}.testo-istruzioni:last-child{border:0;margin:0;padding:0}.testo-istruzioni a{color:var(--tutor-blue);font-weight:600}.sidebar-body button{background:var(--tutor-blue)}.sidebar-body button:hover{background:var(--tutor-navy)}
+.rating-container{border-top:1px solid var(--tutor-line);padding-top:12px;margin-top:16px;white-space:normal}.rating-label{font-size:14px;color:var(--tutor-muted)}.rating{margin:4px 0;line-height:1.4;letter-spacing:3px}.star{color:#75869a}.star.selected{color:#b87909}.clausola-container{background:#f5f7fa;color:#536980;border-left:3px solid #cbd7e5;font-size:12px;line-height:1.5;white-space:normal;padding:12px}
+.loading-animation{align-items:center;min-height:22px;gap:2px}.dot{background:var(--tutor-blue);width:7px;height:7px}
+footer{background:var(--tutor-navy);color:#dbe7f5;font-size:12px;padding:10px 20px;flex-shrink:0}.footer-container{gap:12px}.footer-right{position:static;transform:none;white-space:nowrap}.footer-center{text-align:left}
+button:focus-visible,a:focus-visible{outline:2px solid #c69b48;outline-offset:3px}
+@media(max-width:1250px){.chronology-container{flex-basis:210px;width:210px}.sidebar-container{flex-basis:235px;width:235px}.content-container{gap:12px;padding:14px}.sidebar-body{padding:16px}.chat-header{padding:14px}.tutor-eyebrow{letter-spacing:.6px}}
+@media(max-width:980px){html,body{height:auto;min-height:100vh}.content-container{flex-wrap:wrap;align-items:stretch}.chat-container{order:-1;flex:1 0 100%;height:calc(100dvh - 28px);min-height:420px;max-width:none}.chronology-container,.sidebar-container{flex:1 1 280px;min-width:0;height:360px}.chat-body{padding:20px}.page-container{min-height:100vh}}
+@media(max-width:520px){.content-container{padding:8px;gap:10px}.chat-container{height:calc(100dvh - 16px);min-height:380px;border-radius:12px}.chat-header{padding:12px;gap:10px}.chat-header h1{font-size:23px}.tutor-brand-icon{width:36px;height:36px;font-size:17px}.tutor-eyebrow{font-size:9px}.chat-header .btn{font-size:12px;padding:6px 9px}.chat-body{padding:14px 10px}.message{gap:8px}.message img{width:28px;height:28px}.message-content{max-width:calc(100% - 36px);padding:12px;font-size:15px}.message.user .message-content{max-width:calc(100% - 36px)}.chat-footer{padding:10px;gap:8px}.chat-input.form-control{padding:9px;font-size:15px}.send-btn{width:42px;height:42px}.footer-container{flex-wrap:wrap}.footer-center,.footer-right{text-align:center;width:100%}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}.error-notification{animation:none}}
+
+/* Rifinitura Tutor AI 2.0 */
+.chat-header h1{font-size:30px}.tutor-version{background:#f4dfad;color:#604614;font-size:13px;border:1px solid #e8c77d;padding:4px 9px}
+#chat-messages:has(>.tutor-welcome){display:flex;flex-direction:column;justify-content:safe center}
+.tutor-welcome{width:100%;max-width:760px;margin:auto;text-align:center;padding:30px 12px;color:var(--tutor-navy)}
+.welcome-mark{width:72px;height:72px;margin:0 auto 22px;display:grid;place-items:center;background:var(--tutor-navy);color:#fff;border-radius:20px;font-size:32px;box-shadow:0 6px 18px #16365c20;border-bottom:3px solid #cba459}
+.welcome-kicker{font-size:11px;letter-spacing:2px;font-weight:600;color:var(--tutor-muted)}
+.tutor-welcome h2{font-size:clamp(36px,4vw,55px);font-weight:600;line-height:1.15;margin:10px 0 14px;letter-spacing:-1px}.tutor-welcome h2 span{color:#987025;font-weight:400}
+.welcome-lead{font-size:clamp(19px,2vw,25px);font-weight:600;line-height:1.3;margin:0 auto 12px;max-width:590px}.welcome-description{font-size:16px;line-height:1.6;color:var(--tutor-muted);max-width:540px;margin:0 auto 30px}
+.welcome-features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 auto;max-width:690px}.welcome-features>div{background:white;border:1px solid var(--tutor-line);border-radius:12px;padding:20px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 3px 12px #16365c06}.welcome-features i{font-size:22px;color:var(--tutor-blue);margin-bottom:5px}.welcome-features strong{font-size:17px;font-weight:600;line-height:1.3}.welcome-features span{font-size:13px;color:var(--tutor-muted);line-height:1.4}.welcome-hint{margin:28px 0 0;font-size:13px;color:var(--tutor-muted)}.welcome-hint i{margin-right:5px;color:var(--tutor-blue)}
+.cronologia-item{width:100%;text-align:left;border:1px solid transparent;border-bottom-color:#ffffff18;border-radius:8px;margin:0 0 5px;padding:10px 9px;font-family:inherit}.cronologia-item.active{background:#ffffff20;border-color:#cba459}.cronologia-text{min-width:0;display:block}.cronologia-date{display:block;color:#a9c5e3;font-size:11px;letter-spacing:.3px;margin-bottom:4px}.cronologia-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.4;color:#f0f5fc}.cronologia-icon{margin-top:5px}
+.guide-intro{font-size:16px;font-weight:600;color:var(--tutor-navy);margin:0 0 18px}.guide-tip{display:flex;gap:10px;padding:0 0 13px;margin:0 0 13px;border-bottom:1px solid #e8eef5;font-size:14px;line-height:1.45}.guide-tip>i{color:var(--tutor-blue);width:20px;text-align:center;flex-shrink:0;margin-top:3px}.guide-tip b,.guide-tip span{display:block}.guide-tip b,.guide-note b,.guide-search b{color:var(--tutor-navy);font-weight:600}.guide-tip span{color:var(--tutor-muted);margin-top:4px}.guide-note{background:#eef4fa;border:1px solid #dce7f3;border-radius:10px;padding:12px;font-size:13px;line-height:1.5}.guide-note p,.guide-search p{margin:8px 0 0}.guide-search{font-size:13px;line-height:1.5;margin-top:20px}.guide-search a{color:var(--tutor-blue);font-weight:600}
+@media(max-width:520px){.chat-header h1{font-size:24px}.tutor-welcome{padding:18px 4px}.welcome-mark{width:52px;height:52px;font-size:23px;margin-bottom:14px}.welcome-features{grid-template-columns:1fr;gap:7px}.welcome-features>div{padding:10px;display:grid;grid-template-columns:24px 1fr;text-align:left;gap:2px 9px}.welcome-features i{grid-row:span 2;margin:0}.welcome-features strong{font-size:15px}.welcome-description{margin-bottom:15px}.welcome-hint{margin-top:15px}}

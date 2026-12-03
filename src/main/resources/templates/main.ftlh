@@ -23,7 +23,8 @@
 
     import Application from '../../js/application.js';
 
-    var selectedFilters = new Set();
+    let allMattersPromise;
+    let selectedHistoryPrompt = null;
 
     function scrollToBottom() {
         const $chatBody = $("#chat-messages");
@@ -31,6 +32,7 @@
     }
 
     function addUserMessage($messageElement, msg) {
+        $messageElement.addClass("user");
         $messageElement.append(
                 $("<img>")
                 .attr("src", "/images/user2.png")
@@ -137,6 +139,7 @@
     }
     
     function addTutorMessage($messageElement, msg, index, lastTutorIndex, isRequest) {
+        $messageElement.addClass("tutor");
         $messageElement.append(
                 $("<img>")
                 .attr("src", "/images/tutor.png")
@@ -214,26 +217,14 @@
                 const formattedDate = new Date(item.data).toLocaleDateString('it-IT', {
                     day: '2-digit', month: '2-digit', year: 'numeric'
                 });
-                const $item = $("<div>")
-                        .addClass("cronologia-item")
-                        //.text(formattedDate + ' ' + item.prompt)
-                        .on("click", function () {
-                            sendCronologia(item.prompt);
-                        });
-                // Creazione dell'icona accanto all'elemento della cronologia
-                const $icon = $("<i>").addClass("fas fa-history cronologia-icon"); // Usa FontAwesome per l'icona
-                
-                const maxLength = 50;
-                const truncatedText = (formattedDate + ' ' + item.prompt).length > maxLength 
-                    ? (formattedDate + ' ' + item.prompt).substring(0, maxLength) + "..." 
-                    : (formattedDate + ' ' + item.prompt);
-
-                // Creazione del testo con il prompt
-                const $text = $("<span>")
-                        .addClass("cronologia-text")
-                        .text(formattedDate + ' ' + truncatedText);
-
-                // Aggiunge l'icona e il testo all'elemento della cronologia
+                const $item = $("<button>").attr("type", "button").addClass("cronologia-item").attr("title", item.prompt).toggleClass("active", item.prompt === selectedHistoryPrompt).on("click", function () {
+                    selectedHistoryPrompt = item.prompt;
+                    $cronologia.find(".cronologia-item").removeClass("active");
+                    $(this).addClass("active");
+                    sendCronologia(item.prompt);
+                });
+                const $icon = $("<i>").addClass("fas fa-comment-alt cronologia-icon").attr("aria-hidden", "true");
+                const $text = $("<span>").addClass("cronologia-text").append($("<span>").addClass("cronologia-date").text(formattedDate), $("<span>").addClass("cronologia-title").text(item.prompt));
                 $item.append($icon, $text);
                 $cronologia.append($item);
             });
@@ -258,6 +249,12 @@
             const chatSession = response.result;
             const $chatMessages = $("#chat-messages");
             $chatMessages.html('');
+            const messages = chatSession.messages;
+            const isWelcome = messages.length === 0 || (messages.length === 1 && messages[0].role === Application.CONSTANTS.SYSTEM_ROLE && /^Ciao .* come posso aiutarti oggi\?$/.test(messages[0].text || ""));
+            if (isWelcome) {
+                $chatMessages.append(document.getElementById("tutor-welcome-template").content.cloneNode(true));
+                return;
+            }
             const lastTutorIndex = chatSession.messages.map(msg => msg.role).lastIndexOf(Application.CONSTANTS.SYSTEM_ROLE);
             chatSession.messages.forEach((msg, index) => {
                 const $messageElement = $("<div>").addClass("message");
@@ -281,6 +278,7 @@
         }
         const $chatMessages = $("#chat-messages");
         const $messageElement = $("<div>").addClass("message");
+        $chatMessages.find(".tutor-welcome").remove();
         const msg = {};
         msg.text = userMessage;
         msg.attachments = [];
@@ -297,11 +295,10 @@
         const $loading = $(".loading-animation");
         $loading.css("display", "flex");
 
-        let request = {
+        loadAllMatters().then(matters => Application.processTutorQuery({
             searchTerm: userMessage,
-            requestedMatters: Array.from(selectedFilters) // Converte Set in Array di stringhe
-        };
-        Application.processTutorQuery(request).then(response => {
+            requestedMatters: matters
+        })).then(response => {
             $loading.hide();
             showMessages(true);
             showCronologia();
@@ -313,54 +310,14 @@
         //$("#chat-messages").scrollTop(chatMessages[0].scrollHeight);
     }
 
-    function createFilterMenu() {
-        Application.loadMaterie().then(response => {
-            let mm = response.result;
-            const $filterMenu = $("#filter-menu");
-
-            mm.forEach((m) => {
-                let $item = $("<div>")
-                        .addClass("filter-option")
-                        .attr("data-type", m) // Usa un formato valido per il data-type
-                        .text(m);
-                $filterMenu.append($item);
+    function loadAllMatters() {
+        if (!allMattersPromise) {
+            allMattersPromise = Application.loadMaterie().then(response => Array.from(new Set(response.result))).catch(error => {
+                allMattersPromise = null;
+                throw error;
             });
-
-            $(".filter-option").each(function () {
-                let filterType = $(this).data("type");
-                selectedFilters.add(filterType);
-                $(this).addClass("selected"); // Evidenzia le opzioni selezionate
-            });
-
-            $(".filter-icon").click(function () {
-                let offset = $(this).offset(); // Ottiene la posizione dell'icona
-                let menuHeight = $("#filter-menu").outerHeight(); // Altezza del menu
-
-                $("#filter-menu").css({
-                    top: offset.top - menuHeight - 5, // Posiziona sopra l'icona
-                    left: offset.left, // Allinea alla sinistra dell'icona
-                    display: "block"
-                });
-            });
-
-            $(".filter-option").click(function () {
-                let filterType = $(this).data("type");
-
-                if (selectedFilters.has(filterType)) {
-                    selectedFilters.delete(filterType); // Rimuove il filtro se già selezionato
-                    $(this).removeClass("selected").addClass("deselected"); // Cambia stile
-                } else {
-                    selectedFilters.add(filterType); // Aggiunge il filtro
-                    $(this).removeClass("deselected").addClass("selected"); // Cambia stile
-                }
-            });
-
-            $(document).click(function (event) {
-                if (!$(event.target).closest(".filter-container").length) {
-                    $("#filter-menu").hide();
-                }
-            });
-        });
+        }
+        return allMattersPromise;
     }
 
     $(document).ready(function () {
@@ -369,6 +326,8 @@
             sendMessage();
         });
         $("#resetchat-button").on("click", function () {
+            selectedHistoryPrompt = null;
+            $("#cronologia .cronologia-item").removeClass("active");
             resetChat();
         });
          $("#deleteCronologia-button").on("click", function () {
@@ -376,30 +335,39 @@
         });
         showMessages(false);
         showCronologia();
-        createFilterMenu();
 
         $("#logout-button").click(function () {
             window.location.href = "LOGOUT.do";
         });
     });
 </script>
+<template id="tutor-welcome-template">
+    <section class="tutor-welcome">
+        <div class="welcome-mark"><i class="fas fa-landmark" aria-hidden="true"></i></div>
+        <div class="welcome-kicker">LA COMPETENZA SEPEL, AL TUO FIANCO</div>
+        <h2>Tutor AI <span>2.0</span></h2>
+        <p class="welcome-lead">L’intelligenza artificiale specializzata nei servizi demografici.</p>
+        <p class="welcome-description">Un nuovo motore di ricerca intelligente al servizio della tua attività professionale. Formula un quesito e consulta le fonti della risposta.</p>
+        <div class="welcome-features">
+            <div><i class="fas fa-book-open" aria-hidden="true"></i><strong>29.000+</strong><span>Documenti specialistici</span></div>
+            <div><i class="fas fa-search" aria-hidden="true"></i><strong>Ricerca semantica</strong><span>Oltre le parole chiave</span></div>
+            <div><i class="fas fa-link" aria-hidden="true"></i><strong>Fonti consultabili</strong><span>Riferimenti documentali</span></div>
+        </div>
+        <p class="welcome-hint"><i class="fas fa-arrow-down" aria-hidden="true"></i> Scrivi il tuo quesito nel campo sottostante</p>
+    </section>
+</template>
 <div class="chat-container">
     <div class="chat-header">
-        <h1>Tutor AI</h1>
+        <div class="tutor-brand"><div class="tutor-brand-icon"><i class="fas fa-landmark" aria-hidden="true"></i></div><div><div class="tutor-eyebrow">SEPEL · ASSISTENTE SPECIALISTICO</div><h1>Tutor AI <span class="tutor-version">2.0</span></h1></div></div>
         <div class="chat-button-container">
-            <button class="btn btn-outline-secondary btn-sm" id="resetchat-button">Nuova chat</button>
-            <button class="btn btn-outline-secondary btn-sm" id="logout-button">Logout</button>
+            <button class="btn btn-outline-secondary btn-sm" id="resetchat-button"><i class="fas fa-plus" aria-hidden="true"></i> Nuova chat</button>
+            <button class="btn btn-outline-secondary btn-sm" id="logout-button"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Esci</button>
         </div>
     </div>
     <div class="chat-body" id="chat-messages">
     </div>
     <div class="chat-footer">
-        <div class="filter-container">
-            <i class="fas fa-filter filter-icon"></i>
-            <div class="filter-menu" id="filter-menu">
-            </div>
-        </div>
-        <textarea placeholder="" id="user-text" rows="3" class="form-control chat-input"></textarea>
-        <button class="send-btn" id="send-button"><i class="fas fa-paper-plane"></i></button>
+        <textarea placeholder="Scrivi il tuo quesito sui servizi demografici…" aria-label="Scrivi il tuo quesito" id="user-text" rows="3" class="form-control chat-input"></textarea>
+        <button class="send-btn" id="send-button" title="Invia domanda" aria-label="Invia domanda"><i class="fas fa-paper-plane"></i></button>
     </div>
 </div>

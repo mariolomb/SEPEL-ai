@@ -1,26 +1,12 @@
-
 <div class="sidebar-container">
-    <div class="sidebar-header">
-        <h1>Istruzioni</h1>
-    </div>
-
-    <!-- Corpo della sidebar -->
-    <div class="sidebar-body">
-        <div class="testo-istruzioni">Per effettuare domande efficaci segui questi suggerimenti:</div>
-        
-        <div class="testo-istruzioni"><b>Chiarezza e precisione</b> → Formula domande dettagliate</div>
-        <div class="testo-istruzioni"><b>Contesto</b> → Spiega la situazione o l’obiettivo</b></div>
-        <div class="testo-istruzioni"><b>Parole chiave</b> → Evita domande troppo generiche</b></div>
-        <div class="testo-istruzioni"><b>Chiarimenti</b>→ Se la prima risposta non è perfetta, chiedi ulteriori spiegazioni o dettagli</div>
-        <div class="testo-istruzioni"><b>Feedback</b>→ Fornisci sempre un feedback/valutazione cliccando sulle stelle</div>
-
-        <div class="testo-istruzioni">Tieni presente che Tutor-AI non può sostituire un esperto, ma è un 
-            mezzo efficace per aiutarti a trovare soluzioni pratiche, sintetizzando per te i contenuti individuati sul 
-            portale (quesiti, articoli, atti ufficiali, ecc.), che potranno anche essere facilmente consultati. 
-            Per la soluzione di casi pratici complessi o nuovi, ti invitiamo a fare riferimento al <b>Servizio Quesiti</b>.
-        </div>
-
-        <div class="testo-istruzioni">Per ricerche testuali di fonti normative e documenti, ti suggeriamo 
-            di utilizzare la <a href='https://www.sepel.it'>Ricerca Integrata</a> in modalità Testuale dalla home page del portale SEPEL</div>
+    <div class="sidebar-header"><h1><i class="fas fa-book-open" aria-hidden="true"></i> Guida al Tutor</h1></div>
+    <div class="sidebar-body tutor-guide">
+        <p class="guide-intro">Come ottenere risposte più utili</p>
+        <div class="guide-tip"><i class="fas fa-pen" aria-hidden="true"></i><div><b>Formula un quesito preciso</b><span>Descrivi il caso con dettagli e parole chiave pertinenti.</span></div></div>
+        <div class="guide-tip"><i class="fas fa-list-alt" aria-hidden="true"></i><div><b>Fornisci il contesto</b><span>Spiega la situazione e il tuo obiettivo.</span></div></div>
+        <div class="guide-tip"><i class="fas fa-comments" aria-hidden="true"></i><div><b>Approfondisci</b><span>Chiedi chiarimenti o ulteriori dettagli.</span></div></div>
+        <div class="guide-tip"><i class="fas fa-star" aria-hidden="true"></i><div><b>Valuta la risposta</b><span>Il tuo feedback ci aiuta a migliorare.</span></div></div>
+        <div class="guide-note"><b><i class="fas fa-info-circle" aria-hidden="true"></i> Supporto professionale</b><p>Tutor AI non sostituisce un esperto. Consulta le fonti e, per casi complessi o nuovi, rivolgiti al <strong>Servizio Quesiti</strong>.</p></div>
+        <div class="guide-search"><b>Ricerca documentale</b><p>Per cercare testi normativi e documenti usa la <a href="https://www.sepel.it">Ricerca Integrata</a> in modalità Testuale sul portale SEPEL.</p></div>
     </div>
 </div>
