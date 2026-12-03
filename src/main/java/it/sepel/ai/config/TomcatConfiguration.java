@@ -28,7 +28,7 @@ public class TomcatConfiguration {
     @Profile("default")
     public ServletWebServerFactory servletContainer() {
         TomcatServletWebServerFactory tomcat = new TomcatServletWebServerFactory();
-        tomcat.setPort(8070);
+        tomcat.setPort(8080);
         return tomcat;
     }
 }
